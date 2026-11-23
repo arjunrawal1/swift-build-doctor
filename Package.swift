@@ -39,7 +39,14 @@ let package = Package(
         ),
         .testTarget(
             name: "DoctorCoreTests",
-            dependencies: ["DoctorCore", "TestSupport"]
+            dependencies: [
+                "DoctorCore",
+                "TestSupport",
+                .product(name: "ProjectSpec", package: "XcodeGen"),
+                .product(name: "XcodeGenKit", package: "XcodeGen"),
+                .product(name: "XcodeProj", package: "XcodeProj"),
+                .product(name: "PathKit", package: "PathKit"),
+            ]
         ),
         // Tests for the behaviour that Vendor/patches adds to the vendored packages.
         .testTarget(
