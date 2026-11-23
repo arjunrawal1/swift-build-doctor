@@ -1,0 +1,82 @@
+# A small app in the usual modular shape: two apps that share sources, a framework, an
+# extension, local packages and remote packages.
+name: Sample
+include:
+  - xcodegen/base.yml
+packages:
+  CoreKit:
+    path: Packages/CoreKit
+  FeatureKit:
+    path: Packages/FeatureKit
+  OrbitHTTP:
+    url: https://github.com/example/orbit-http
+    from: 2.1.0
+  TinyLog:
+    url: https://github.com/example/tiny-log.git
+    exactVersion: 1.0.4
+targets:
+  Sample:
+    templates: [iOSTarget]
+    type: application
+    sources:
+      - path: App
+      - path: Shared
+    dependencies:
+      - target: SampleKit
+      - target: SampleWidgets
+      - package: FeatureKit
+        product: Home
+      - package: FeatureKit
+        product: Settings
+      - package: OrbitHTTP
+  SampleLite:
+    templates: [iOSTarget]
+    type: application
+    sources:
+      - path: Lite
+      - path: Shared
+        excludes:
+          - "FullOnly.swift"
+    dependencies:
+      - package: CoreKit
+  SampleKit:
+    templates: [iOSTarget]
+    type: framework
+    sources:
+      - path: Kit
+    dependencies:
+      - package: TinyLog
+  SampleWidgets:
+    templates: [iOSTarget]
+    type: app-extension
+    sources:
+      - path: Widgets
+    dependencies:
+      - package: CoreKit
+  SampleTests:
+    templates: [iOSTarget]
+    type: bundle.unit-test
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Sample
+aggregateTargets:
+  Lint:
+    buildScripts:
+      - name: Lint
+        script: echo "lint"
+        basedOnDependencyAnalysis: false
+schemes:
+  Sample:
+    build:
+      targets:
+        Sample: all
+        SampleTests: [test]
+    test:
+      targets: [SampleTests]
+  Everything:
+    build:
+      targets:
+        Sample: all
+        SampleLite: all
+        Lint: all

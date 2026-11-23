@@ -1,0 +1,5 @@
+MODULE                       ORIGIN          KIND         SWIFT FILES  SWIFT LINES  C FILES
+project:App                  project         application            1            7        0
+metric-kit:MetricKit         remote-package  library                1            7        0
+metricsupport:MetricSupport  remote-package  library                1            5        0
+Total: 3 modules                                                    3           19        0

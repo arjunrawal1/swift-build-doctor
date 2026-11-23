@@ -1,0 +1,14 @@
+MODULE                     ORIGIN          KIND           SWIFT FILES  SWIFT LINES  C FILES
+project:Sample             project         application              5           85        0
+project:SampleKit          project         framework                1           25        1
+project:SampleWidgets      project         app-extension            1            9        0
+corekit:CoreKit            local-package   library                  2           62        0
+corekit:CoreKitC           local-package   library                  0            0        1
+featurekit:FeatureSupport  local-package   library                  1           11        0
+featurekit:Home            local-package   library                  2           50        0
+featurekit:Settings        local-package   library                  1           28        0
+orbit-http:OrbitCore       remote-package  library                  1           60        0
+orbit-http:OrbitCrypto     remote-package  binary                   0            0        0
+orbit-http:OrbitHTTP       remote-package  library                  2          200        0
+tiny-log:TinyLog           remote-package  library                  2           78        0
+Total: 12 modules                                                  18          608        2

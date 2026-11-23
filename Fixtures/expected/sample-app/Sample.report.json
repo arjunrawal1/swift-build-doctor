@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "tool": {
+    "name": "swift-build-doctor",
+    "version": "0.1.0-dev"
+  },
+  "scope": {
+    "project": {
+      "kind": "xcodegen",
+      "name": "Sample",
+      "path": "project.yml",
+      "files": [
+        "project.yml",
+        "xcodegen/base.yml"
+      ]
+    },
+    "scheme": "Sample",
+    "configuration": "Debug",
+    "targets": [
+      "Sample"
+    ],
+    "modules": 12,
+    "swift_files": 18,
+    "unique_swift_files": 18,
+    "swift_lines": 608,
+    "c_family_files": 2,
+    "files_in_several_modules": 0,
+    "first_party": {
+      "modules": 8,
+      "swift_files": 13,
+      "swift_lines": 270,
+      "c_family_files": 2
+    },
+    "third_party": {
+      "modules": 4,
+      "swift_files": 5,
+      "swift_lines": 338,
+      "c_family_files": 0
+    },
+    "third_party_share_of_swift_lines": 0.5559,
+    "packages": {
+      "local": 2,
+      "remote": 3,
+      "missing": [],
+      "manifests": "evaluated"
+    }
+  },
+  "notes": [],
+  "findings": []
+}

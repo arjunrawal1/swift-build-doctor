@@ -1,0 +1,6 @@
+project:Notes	Notes/Editor/EditorView.swift
+project:Notes	Notes/NotesApp.swift
+project:Notes	Notes/Shared/Model.swift
+project:NotesWidget	Notes/Shared/Model.swift
+project:NotesWidget	Widget/NotesWidget.swift
+noteskit:NotesKit	Modules/NotesKit/Sources/NotesKit/Store.swift
