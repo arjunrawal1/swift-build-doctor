@@ -26,6 +26,7 @@ A directory is added here when the first fixture of its kind is added. Recorded 
 | `projects/synchronized-folders` | Synthetic | A hand-written Xcode 16 project whose targets get their sources from folders kept in sync with the file system. One target leaves files out of its folder, another target takes a single file from a folder it does not own, and a local package sits inside a synchronized folder. |
 | `projects/spec-repeated-keys` | Synthetic | An XcodeGen spec that repeats keys inside one mapping. The last value of each must win. |
 | `projects/spec-brace-globs` | Synthetic | An XcodeGen spec whose source includes and excludes use `{a,b}` alternatives. |
+| `projects/nested-checkout-package` | Synthetic | A remote package whose manifest declares path dependencies inside its own checkout: one linked by the library, and one used only by its tests. Both must keep the checkout's remote origin. |
 
 All package names and URLs in the fixtures are invented.
 

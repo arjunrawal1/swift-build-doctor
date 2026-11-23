@@ -67,7 +67,7 @@ public struct ModelLoader {
 
         // Packages.
         let swiftPath = options.withoutToolchain ? nil : (options.swiftPath ?? Subprocess.find("swift", environment: options.environment))
-        let manifests = ManifestLoader(swiftPath: swiftPath, cacheDirectory: options.cacheDirectory)
+        let manifests = ManifestLoader(swiftPath: swiftPath, cacheDirectory: options.cacheDirectory, environment: options.environment)
         var graph = PackageGraph(checkouts: checkouts, manifests: manifests, pinned: pins.isEmpty ? nil : Set(pins.map(\.identity)))
         graph.load(startingFrom: contents.packages)
         diagnostics += graph.diagnostics

@@ -9,14 +9,21 @@ struct ManifestLoader: Sendable {
     let swiftPath: String?
     /// Where evaluated manifests are kept, or `nil` to evaluate every time.
     let cacheDirectory: String?
+    /// Environment passed to `swift`.
+    let environment: [String: String]
     /// Identifies the toolchain in cache keys.
     private let toolchainKey: String
 
-    init(swiftPath: String?, cacheDirectory: String?) {
+    init(
+        swiftPath: String?,
+        cacheDirectory: String?,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) {
         self.swiftPath = swiftPath
         self.cacheDirectory = cacheDirectory
+        self.environment = environment
         var key = "none"
-        if let swiftPath, let result = try? Subprocess.run(swiftPath, ["--version"]), result.succeeded {
+        if let swiftPath, let result = try? Subprocess.run(swiftPath, ["--version"], environment: environment), result.succeeded {
             key = String(decoding: result.standardOutput + result.standardError, as: UTF8.self)
         }
         toolchainKey = key
@@ -64,16 +71,20 @@ struct ManifestLoader: Sendable {
             return manifest
         }
 
-        // SwiftPM creates its scratch directory even for `dump-package`. Pointing it at a
-        // temporary directory keeps the package directory untouched.
+        // SwiftPM creates its scratch directory even for `dump-package`, and runs git inside the
+        // package directory. Pointing scratch at a temporary directory and disabling git's
+        // optional locks keeps both the package working tree and `.git/index` untouched.
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("swift-build-doctor-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
 
+        var dumpEnvironment = environment
+        dumpEnvironment["GIT_OPTIONAL_LOCKS"] = "0"
         let result = try Subprocess.run(
             swiftPath,
             ["package", "--scratch-path", scratch.path, "dump-package"],
             workingDirectory: packageDirectory,
+            environment: dumpEnvironment,
             timeout: 120
         )
         guard result.succeeded else {

@@ -41,6 +41,7 @@ import TestSupport
         Case(fixture: "synchronized-folders", scheme: "Notes", outputs: [.report, .modules, .files]),
         Case(fixture: "spec-brace-globs", scheme: "Tool", outputs: [.report, .files]),
         Case(fixture: "spec-repeated-keys", scheme: "App", outputs: [.report]),
+        Case(fixture: "nested-checkout-package", scheme: "App", outputs: [.report, .modules, .packages]),
     ]
 
     static let isRegenerating = ProcessInfo.processInfo.environment["SBD_REGENERATE_FIXTURES"] == "1"
