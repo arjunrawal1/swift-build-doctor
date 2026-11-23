@@ -1,0 +1,71 @@
+diff --git a/Vendor/XcodeGen/Sources/ProjectSpec/Yaml.swift b/Vendor/XcodeGen/Sources/ProjectSpec/Yaml.swift
+index 6dcb596..16dcc3a 100644
+--- a/Vendor/XcodeGen/Sources/ProjectSpec/Yaml.swift
++++ b/Vendor/XcodeGen/Sources/ProjectSpec/Yaml.swift
+@@ -15,6 +15,7 @@ public func loadYamlDictionary(contents: String) throws -> [String: Any] {
+     let resolver = Resolver.default
+         .removing(.null) // remove rule so that empty quotes are treated as empty strings
+ 
++    let contents = try removingRepeatedKeys(from: contents)
+     guard let yaml = try Yams.load(yaml: contents, resolver) else {
+         return [:]
+     }
+@@ -23,7 +24,8 @@ public func loadYamlDictionary(contents: String) throws -> [String: Any] {
+ 
+ public func loadOrderedTargetNames(contents: String) -> [String] {
+     guard !contents.isEmpty else { return [] }
+-    guard let node = try? Yams.compose(yaml: contents),
++    guard let contents = try? removingRepeatedKeys(from: contents),
++          let node = try? Yams.compose(yaml: contents),
+           let rootMapping = node.mapping,
+           let targetsNode = rootMapping["targets"],
+           let targetsMapping = targetsNode.mapping else {
+@@ -37,3 +39,48 @@ public func dumpYamlDictionary(_ dictionary: [String: Any], path: Path) throws {
+     let string: String = try Yams.dump(object: uncluttered)
+     try path.write(string)
+ }
++
++/// swift-build-doctor: the released `xcodegen` binary is built with Yams 5.0.1, which accepts a
++/// mapping that repeats a key and keeps the last value. Yams 5.2 and later reject it. A spec that
++/// XcodeGen loads must load here too, so earlier occurrences of a repeated key are removed before
++/// parsing. Only block-style keys that start their line are handled; anything else rethrows.
++func removingRepeatedKeys(from contents: String) throws -> String {
++    var contents = contents
++    for _ in 0..<64 {
++        do {
++            _ = try Yams.compose(yaml: contents)
++            return contents
++        } catch let error as YamlError {
++            guard case let .duplicatedKeysInMapping(duplicates, _) = error else {
++                throw error
++            }
++            var lines = contents.components(separatedBy: "\n")
++            var removed = IndexSet()
++            for nodes in duplicates.values {
++                let marks = nodes.compactMap(\.mark).sorted { ($0.line, $0.column) < ($1.line, $1.column) }
++                for mark in marks.dropLast() {
++                    let start = mark.line - 1
++                    let indent = mark.column - 1
++                    guard lines.indices.contains(start),
++                          lines[start].prefix(indent).allSatisfy({ $0 == " " }) else {
++                        throw error
++                    }
++                    var end = start + 1
++                    while end < lines.count {
++                        let line = lines[end]
++                        let text = line.trimmingCharacters(in: .whitespaces)
++                        let lineIndent = line.prefix { $0 == " " }.count
++                        if !text.isEmpty, !text.hasPrefix("#"), lineIndent <= indent {
++                            break
++                        }
++                        end += 1
++                    }
++                    removed.insert(integersIn: start..<end)
++                }
++            }
++            lines = lines.enumerated().filter { !removed.contains($0.offset) }.map(\.element)
++            contents = lines.joined(separator: "\n")
++        }
++    }
++    return contents
++}

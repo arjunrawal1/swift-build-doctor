@@ -1,0 +1,98 @@
+diff --git a/Vendor/XcodeGen/Sources/XcodeGenKit/SettingsBuilder.swift b/Vendor/XcodeGen/Sources/XcodeGenKit/SettingsBuilder.swift
+index 043e965..6a689b2 100644
+--- a/Vendor/XcodeGen/Sources/XcodeGenKit/SettingsBuilder.swift
++++ b/Vendor/XcodeGen/Sources/XcodeGenKit/SettingsBuilder.swift
+@@ -222,40 +222,14 @@ extension SettingsPresetFile {
+         if let cached = settingPresetSettings[path] {
+             return cached.value
+         }
+-        let bundlePath = Path(Bundle.main.bundlePath)
+-        let relativePath = Path("SettingPresets/\(path).yml")
+-        var possibleSettingsPaths: [Path] = [
+-            relativePath,
+-            bundlePath + relativePath,
+-            bundlePath + "../share/xcodegen/\(relativePath)",
+-            Path(#file).parent().parent().parent() + relativePath,
+-        ]
+-
+-        if let resourcePath = Bundle.main.resourcePath {
+-            possibleSettingsPaths.append(Path(resourcePath) + relativePath)
+-        }
+-
+-        if let symlink = try? (bundlePath + "xcodegen").symlinkDestination() {
+-            possibleSettingsPaths = [
+-                symlink.parent() + relativePath,
+-            ] + possibleSettingsPaths
+-        }
+-        if let moduleResourcePath = Bundle.availableModule?.path(forResource: "SettingPresets", ofType: nil) {
+-            possibleSettingsPaths.append(Path(moduleResourcePath) + "\(path).yml")
+-        }
+-
+-        guard let settingsPath = possibleSettingsPaths.first(where: { $0.exists }) else {
+-            switch self {
+-            case .base, .config, .platform, .supportedDestination:
+-                print("No \"\(name)\" settings found")
+-            case .product, .productPlatform:
+-                break
+-            }
++        // swift-build-doctor: presets are compiled in (EmbeddedSettingPresets.swift) instead of
++        // being looked up next to the executable or in a resource bundle.
++        guard let contents = EmbeddedSettingPresets.files[path] else {
+             settingPresetSettings[path] = .nothing
+             return nil
+         }
+ 
+-        guard let dictionary = try? loadYamlDictionary(path: settingsPath) else {
++        guard let dictionary = try? loadYamlDictionary(contents: contents) else {
+             print("Error parsing \"\(name)\" settings")
+             return nil
+         }
+@@ -264,48 +238,3 @@ extension SettingsPresetFile {
+         return buildSettings
+     }
+ }
+-
+-private class BundleFinder {}
+-
+-/// The default SPM generated `Bundle.module` crashes on runtime if there is no .bundle file.
+-/// Below implementation modified from generated `Bundle.module` code which call `fatalError` if .bundle file not found.
+-private extension Bundle {
+-    /// Returns the resource bundle associated with the current Swift module.
+-    static let availableModule: Bundle? = {
+-        let bundleName = "XcodeGen_XcodeGenKit"
+-
+-        let overrides: [URL]
+-        #if DEBUG
+-        // The 'PACKAGE_RESOURCE_BUNDLE_PATH' name is preferred since the expected value is a path. The
+-        // check for 'PACKAGE_RESOURCE_BUNDLE_URL' will be removed when all clients have switched over.
+-        // This removal is tracked by rdar://107766372.
+-        if let override = ProcessInfo.processInfo.environment["PACKAGE_RESOURCE_BUNDLE_PATH"]
+-                       ?? ProcessInfo.processInfo.environment["PACKAGE_RESOURCE_BUNDLE_URL"] {
+-            overrides = [URL(fileURLWithPath: override)]
+-        } else {
+-            overrides = []
+-        }
+-        #else
+-        overrides = []
+-        #endif
+-
+-        let candidates = overrides + [
+-            // Bundle should be present here when the package is linked into an App.
+-            Bundle.main.resourceURL,
+-
+-            // Bundle should be present here when the package is linked into a framework.
+-            Bundle(for: BundleFinder.self).resourceURL,
+-
+-            // For command-line tools.
+-            Bundle.main.bundleURL,
+-        ]
+-
+-        for candidate in candidates {
+-            let bundlePath = candidate?.appendingPathComponent(bundleName + ".bundle")
+-            if let bundle = bundlePath.flatMap(Bundle.init(url:)) {
+-                return bundle
+-            }
+-        }
+-        return nil
+-    }()
+-}

@@ -1,0 +1,21 @@
+diff --git a/Vendor/PathKit/Sources/PathKit.swift b/Vendor/PathKit/Sources/PathKit.swift
+index 3cf558f..a958350 100644
+--- a/Vendor/PathKit/Sources/PathKit.swift
++++ b/Vendor/PathKit/Sources/PathKit.swift
+@@ -1,9 +1,15 @@
+ // PathKit - Effortless path operations
+ 
+-#if os(Linux)
++#if canImport(Glibc)
+ import Glibc
+ 
+ let system_glob = Glibc.glob
++#elseif canImport(Musl)
++import Musl
++
++let system_glob = Musl.glob
++// musl's glob() has no GLOB_BRACE (a GNU extension). Brace patterns are not expanded there.
++let GLOB_BRACE: Int32 = 0
+ #else
+ import Darwin
+ 
