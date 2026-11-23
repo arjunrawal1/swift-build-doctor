@@ -1,5 +1,5 @@
 diff --git a/Vendor/XcodeGen/Sources/ProjectSpec/Yaml.swift b/Vendor/XcodeGen/Sources/ProjectSpec/Yaml.swift
-index 6dcb596..16dcc3a 100644
+index 6dcb596..8dbd69e 100644
 --- a/Vendor/XcodeGen/Sources/ProjectSpec/Yaml.swift
 +++ b/Vendor/XcodeGen/Sources/ProjectSpec/Yaml.swift
 @@ -15,6 +15,7 @@ public func loadYamlDictionary(contents: String) throws -> [String: Any] {
@@ -20,7 +20,7 @@ index 6dcb596..16dcc3a 100644
            let rootMapping = node.mapping,
            let targetsNode = rootMapping["targets"],
            let targetsMapping = targetsNode.mapping else {
-@@ -37,3 +39,48 @@ public func dumpYamlDictionary(_ dictionary: [String: Any], path: Path) throws {
+@@ -37,3 +39,63 @@ public func dumpYamlDictionary(_ dictionary: [String: Any], path: Path) throws {
      let string: String = try Yams.dump(object: uncluttered)
      try path.write(string)
  }
@@ -31,41 +31,56 @@ index 6dcb596..16dcc3a 100644
 +/// parsing. Only block-style keys that start their line are handled; anything else rethrows.
 +func removingRepeatedKeys(from contents: String) throws -> String {
 +    var contents = contents
-+    for _ in 0..<64 {
++    var attempts = 0
++    while true {
 +        do {
 +            _ = try Yams.compose(yaml: contents)
 +            return contents
 +        } catch let error as YamlError {
-+            guard case let .duplicatedKeysInMapping(duplicates, _) = error else {
++            // Yams reports the names of the repeated keys of one mapping, and the position of
++            // the first occurrence of the first of them.
++            guard case let .duplicatedKeysInMapping(duplicates, context) = error, attempts < 1000 else {
 +                throw error
 +            }
++            attempts += 1
 +            var lines = contents.components(separatedBy: "\n")
-+            var removed = IndexSet()
-+            for nodes in duplicates.values {
-+                let marks = nodes.compactMap(\.mark).sorted { ($0.line, $0.column) < ($1.line, $1.column) }
-+                for mark in marks.dropLast() {
-+                    let start = mark.line - 1
-+                    let indent = mark.column - 1
-+                    guard lines.indices.contains(start),
-+                          lines[start].prefix(indent).allSatisfy({ $0 == " " }) else {
-+                        throw error
-+                    }
-+                    var end = start + 1
-+                    while end < lines.count {
-+                        let line = lines[end]
-+                        let text = line.trimmingCharacters(in: .whitespaces)
-+                        let lineIndent = line.prefix { $0 == " " }.count
-+                        if !text.isEmpty, !text.hasPrefix("#"), lineIndent <= indent {
-+                            break
-+                        }
-+                        end += 1
-+                    }
-+                    removed.insert(integersIn: start..<end)
-+                }
++            let start = context.mark.line - 1
++            let indent = context.mark.column - 1
++            guard lines.indices.contains(start), indent >= 0 else {
++                throw error
 +            }
-+            lines = lines.enumerated().filter { !removed.contains($0.offset) }.map(\.element)
++            let keyLine = lines[start]
++            let key = keyLine.dropFirst(indent)
++            guard keyLine.prefix(indent).allSatisfy({ $0 == " " }),
++                  duplicates.contains(where: { duplicate in
++                      ["\(duplicate):", "\"\(duplicate)\":", "'\(duplicate)':"].contains { key.hasPrefix($0) }
++                  }) else {
++                throw error
++            }
++            // The entry ends before the next line that is indented no deeper than its key. A
++            // block sequence may sit at the key's own indentation.
++            var end = start + 1
++            while end < lines.count {
++                let line = lines[end]
++                let text = line.trimmingCharacters(in: .whitespaces)
++                let lineIndent = line.prefix { $0 == " " }.count
++                let continuesEntry = text.isEmpty
++                    || text.hasPrefix("#")
++                    || lineIndent > indent
++                    || (lineIndent == indent && (text == "-" || text.hasPrefix("- ")))
++                if !continuesEntry {
++                    break
++                }
++                end += 1
++            }
++            // Comments and blank lines directly above the next entry stay with that entry.
++            while end > start + 1 {
++                let text = lines[end - 1].trimmingCharacters(in: .whitespaces)
++                guard text.isEmpty || text.hasPrefix("#") else { break }
++                end -= 1
++            }
++            lines.removeSubrange(start..<end)
 +            contents = lines.joined(separator: "\n")
 +        }
 +    }
-+    return contents
 +}

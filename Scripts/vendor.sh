@@ -1,31 +1,55 @@
 #!/bin/bash
 # Re-creates Vendor/ from upstream tags plus the patches in Vendor/patches.
 #
-#   Scripts/vendor.sh
+#   Scripts/vendor.sh                  rewrite Vendor/ in place
+#   Scripts/vendor.sh --check          fail if Vendor/ differs from upstream plus patches
+#   Scripts/vendor.sh --pristine DIR   write the unpatched copies to DIR/Vendor
 #
-# Bump the versions below, run the script, fix any patch that no longer
-# applies, and commit the result. See Vendor/README.md for why these two
-# packages are vendored.
+# To upgrade: change a version and its commit below, run the script, fix any
+# patch that no longer applies, update Vendor/README.md, and commit the
+# result. See Vendor/README.md for why these packages are vendored.
 set -euo pipefail
 
 XCODEGEN_VERSION=2.49.0
+XCODEGEN_COMMIT=45ad520d50c26f42b0f4e823e8dd5e18e3ae27c9
+# The version XcodeGen pins with `exact:` in its Package.swift.
+XCODEPROJ_VERSION=9.17.8
+XCODEPROJ_COMMIT=a97494b14b5ba3184b48c050d034c7534356e0ae
 PATHKIT_VERSION=1.0.1
+PATHKIT_COMMIT=3bfd2737b700b9a36565a8c94f4ad2b050a5e574
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+mode=write
+out=$root
+case "${1:-}" in
+  "") ;;
+  --check) mode=check; out=$work/out ;;
+  --pristine) mode=pristine; out=${2:?usage: Scripts/vendor.sh --pristine DIR} ;;
+  *) echo "usage: Scripts/vendor.sh [--check | --pristine DIR]" >&2; exit 2 ;;
+esac
+mkdir -p "$out/Vendor"
+
+# fetch <url> <tag> <expected commit> <directory>
 fetch() {
-  git clone --quiet --depth 1 --branch "$2" "$1" "$3" 2>/dev/null
+  git clone --quiet --depth 1 --branch "$2" "$1" "$4" 2>/dev/null
+  local commit
+  commit=$(git -C "$4" rev-parse HEAD)
+  if [ "$commit" != "$3" ]; then
+    echo "error: $1 tag $2 is at $commit, expected $3" >&2
+    exit 1
+  fi
 }
 
 # PathKit: one source file and its license.
-fetch https://github.com/kylef/PathKit.git "$PATHKIT_VERSION" "$work/PathKit"
-rm -rf "$root/Vendor/PathKit"
-mkdir -p "$root/Vendor/PathKit/Sources"
-cp "$work/PathKit/Sources/PathKit.swift" "$root/Vendor/PathKit/Sources/"
-cp "$work/PathKit/LICENSE" "$root/Vendor/PathKit/"
-cat > "$root/Vendor/PathKit/Package.swift" <<'EOF'
+fetch https://github.com/kylef/PathKit.git "$PATHKIT_VERSION" "$PATHKIT_COMMIT" "$work/PathKit"
+rm -rf "$out/Vendor/PathKit"
+mkdir -p "$out/Vendor/PathKit/Sources"
+cp "$work/PathKit/Sources/PathKit.swift" "$out/Vendor/PathKit/Sources/"
+cp "$work/PathKit/LICENSE" "$out/Vendor/PathKit/"
+cat > "$out/Vendor/PathKit/Package.swift" <<'EOF'
 // swift-tools-version:5.9
 import PackageDescription
 
@@ -40,20 +64,60 @@ let package = Package(
 )
 EOF
 
+# XcodeProj: the library target, unmodified. It is vendored only so that its
+# PathKit dependency points at the patched copy above.
+fetch https://github.com/tuist/XcodeProj.git "$XCODEPROJ_VERSION" "$XCODEPROJ_COMMIT" "$work/XcodeProj"
+rm -rf "$out/Vendor/XcodeProj"
+mkdir -p "$out/Vendor/XcodeProj/Sources"
+cp -R "$work/XcodeProj/Sources/XcodeProj" "$out/Vendor/XcodeProj/Sources/"
+cp "$work/XcodeProj/LICENSE.md" "$out/Vendor/XcodeProj/"
+cat > "$out/Vendor/XcodeProj/Package.swift" <<'EOF'
+// swift-tools-version:6.0
+import PackageDescription
+
+// The library target of XcodeProj, vendored by Scripts/vendor.sh.
+// Dependency versions follow XcodeGen's Package.resolved.
+let package = Package(
+    name: "XcodeProj",
+    platforms: [.macOS(.v14)],
+    products: [
+        .library(name: "XcodeProj", targets: ["XcodeProj"]),
+    ],
+    dependencies: [
+        .package(path: "../PathKit"),
+        .package(url: "https://github.com/tadija/AEXML.git", exact: "4.7.4"),
+        .package(url: "https://github.com/apple/xcode-project-format.git", exact: "0.1.0"),
+    ],
+    targets: [
+        .target(
+            name: "XcodeProj",
+            dependencies: [
+                .product(name: "PathKit", package: "PathKit"),
+                .product(name: "AEXML", package: "AEXML"),
+                .product(name: "XcodeProjectFormat", package: "xcode-project-format"),
+            ],
+            swiftSettings: [
+                .enableExperimentalFeature("StrictConcurrency"),
+            ]
+        ),
+    ]
+)
+EOF
+
 # XcodeGen: the three library targets, without the CLI and the tests.
-fetch https://github.com/yonaskolb/XcodeGen.git "$XCODEGEN_VERSION" "$work/XcodeGen"
-rm -rf "$root/Vendor/XcodeGen"
-mkdir -p "$root/Vendor/XcodeGen/Sources"
+fetch https://github.com/yonaskolb/XcodeGen.git "$XCODEGEN_VERSION" "$XCODEGEN_COMMIT" "$work/XcodeGen"
+rm -rf "$out/Vendor/XcodeGen"
+mkdir -p "$out/Vendor/XcodeGen/Sources"
 for target in ProjectSpec XcodeGenKit XcodeGenCore; do
   # -L: XcodeGenKit/SettingPresets is a symlink to the repository root.
-  cp -RL "$work/XcodeGen/Sources/$target" "$root/Vendor/XcodeGen/Sources/"
+  cp -RL "$work/XcodeGen/Sources/$target" "$out/Vendor/XcodeGen/Sources/"
 done
-cp "$work/XcodeGen/LICENSE" "$root/Vendor/XcodeGen/"
+cp "$work/XcodeGen/LICENSE" "$out/Vendor/XcodeGen/"
 
 # The setting presets become Swift source, so the binary needs no resource
 # bundle next to it.
-presets="$root/Vendor/XcodeGen/Sources/XcodeGenKit/SettingPresets"
-embedded="$root/Vendor/XcodeGen/Sources/XcodeGenKit/EmbeddedSettingPresets.swift"
+presets="$out/Vendor/XcodeGen/Sources/XcodeGenKit/SettingPresets"
+embedded="$out/Vendor/XcodeGen/Sources/XcodeGenKit/EmbeddedSettingPresets.swift"
 {
   echo "// Generated by Scripts/vendor.sh from XcodeGen $XCODEGEN_VERSION's SettingPresets. Do not edit."
   echo
@@ -71,26 +135,27 @@ embedded="$root/Vendor/XcodeGen/Sources/XcodeGenKit/EmbeddedSettingPresets.swift
 } > "$embedded"
 rm -rf "$presets"
 
-cat > "$root/Vendor/XcodeGen/Package.swift" <<'EOF'
+cat > "$out/Vendor/XcodeGen/Package.swift" <<'EOF'
 // swift-tools-version:5.9
 import PackageDescription
 
 // The library targets of XcodeGen, vendored by Scripts/vendor.sh.
 // Dependency versions follow XcodeGen's own Package.resolved, so that specs
 // load here as they do in the released `xcodegen` binary. Yams is the
-// exception: 5.4.0 is the first version that builds against musl.
+// exception: XcodeGen pins 5.0.1, which does not build against musl.
 let package = Package(
     name: "XcodeGen",
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "XcodeGenKit", targets: ["XcodeGenKit"]),
         .library(name: "ProjectSpec", targets: ["ProjectSpec"]),
+        .library(name: "XcodeGenCore", targets: ["XcodeGenCore"]),
     ],
     dependencies: [
         .package(path: "../PathKit"),
-        .package(url: "https://github.com/jpsim/Yams.git", exact: "5.4.0"),
+        .package(url: "https://github.com/jpsim/Yams.git", exact: "6.3.0"),
         .package(url: "https://github.com/yonaskolb/JSONUtilities.git", exact: "4.3.0"),
-        .package(url: "https://github.com/tuist/XcodeProj.git", exact: "9.17.8"),
+        .package(path: "../XcodeProj"),
         .package(url: "https://github.com/mxcl/Version", exact: "2.0.0"),
     ],
     targets: [
@@ -116,9 +181,27 @@ let package = Package(
 )
 EOF
 
+if [ "$mode" = pristine ]; then
+  echo "Wrote unpatched copies to $out/Vendor."
+  exit 0
+fi
+
 shopt -s nullglob
 for patch in "$root"/Vendor/patches/*.patch; do
-  git -C "$root" apply --whitespace=nowarn "$patch"
+  (cd "$out" && git apply --whitespace=nowarn "$patch")
 done
 
-echo "Vendored XcodeGen $XCODEGEN_VERSION and PathKit $PATHKIT_VERSION."
+if [ "$mode" = check ]; then
+  status=0
+  for package in PathKit XcodeProj XcodeGen; do
+    diff -r "$out/Vendor/$package" "$root/Vendor/$package" || status=1
+  done
+  if [ "$status" != 0 ]; then
+    echo "error: Vendor/ differs from upstream plus Vendor/patches. Run Scripts/vendor.sh." >&2
+    exit 1
+  fi
+  echo "Vendor/ matches upstream plus Vendor/patches."
+  exit 0
+fi
+
+echo "Vendored XcodeGen $XCODEGEN_VERSION, XcodeProj $XCODEPROJ_VERSION and PathKit $PATHKIT_VERSION."
