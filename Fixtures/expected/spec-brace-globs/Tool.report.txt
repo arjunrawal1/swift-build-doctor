@@ -1,0 +1,6 @@
+swift-build-doctor · BraceGlobs · scheme "Tool" · Debug
+
+Read      project.yml
+Compiles  2 Swift files, 2 lines, 1 module, plus 1 C-family file
+
+No rules are implemented yet. `swift-build-doctor model` lists the modules and files behind these numbers.

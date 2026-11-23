@@ -1,0 +1,6 @@
+swift-build-doctor · RepeatedKeys · scheme "App" · Debug
+
+Read      project.yml
+Compiles  1 Swift file, 1 line, 1 module
+
+No rules are implemented yet. `swift-build-doctor model` lists the modules and files behind these numbers.

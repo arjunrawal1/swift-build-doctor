@@ -1,0 +1,5 @@
+MODULE               ORIGIN         KIND           SWIFT FILES  SWIFT LINES  C FILES
+project:Notes        project        application              3           50        0
+project:NotesWidget  project        app-extension            2           28        0
+noteskit:NotesKit    local-package  library                  1           30        0
+Total: 3 modules                                             6          108        0
