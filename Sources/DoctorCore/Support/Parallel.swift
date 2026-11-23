@@ -9,22 +9,32 @@ func parallelMap<Input: Sendable, Output: Sendable>(
     guard items.count > 1, maxConcurrency > 1 else {
         return items.map(transform)
     }
-    let results = LockedResults<Output>(count: items.count)
-    let limit = DispatchSemaphore(value: maxConcurrency)
-    DispatchQueue.concurrentPerform(iterations: items.count) { index in
-        limit.wait()
-        defer { limit.signal() }
-        results.set(transform(items[index]), at: index)
+    let state = WorkState<Output>(count: items.count)
+    let workers = min(items.count, maxConcurrency)
+    DispatchQueue.concurrentPerform(iterations: workers) { _ in
+        while let index = state.nextIndex() {
+            state.set(transform(items[index]), at: index)
+        }
     }
-    return results.values()
+    return state.values()
 }
 
-private final class LockedResults<Value>: @unchecked Sendable {
+private final class WorkState<Value>: @unchecked Sendable {
     private let lock = NSLock()
+    private var next = 0
     private var storage: [Value?]
 
     init(count: Int) {
         storage = Array(repeating: nil, count: count)
+    }
+
+    func nextIndex() -> Int? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard next < storage.count else { return nil }
+        let index = next
+        next += 1
+        return index
     }
 
     func set(_ value: Value, at index: Int) {

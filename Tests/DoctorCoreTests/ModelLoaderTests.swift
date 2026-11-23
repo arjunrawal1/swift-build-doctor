@@ -5,7 +5,8 @@ import TestSupport
 
 /// The `sample-app` fixture read through its XcodeGen spec.
 @Suite struct SampleAppModelTests {
-    let model = try! ModelLoader.load(TestEnvironment.options(fixture: "sample-app"))
+    static let model = try! ModelLoader.load(TestEnvironment.options(fixture: "sample-app"))
+    private var model: BuildModel { Self.model }
 
     private func summary(_ scheme: String) throws -> ScopeSummary {
         ScopeSummary(model: model, scope: try model.scope(scheme: scheme))
@@ -140,8 +141,10 @@ import TestSupport
 
 /// The same fixture read through the `.xcodeproj` that XcodeGen writes for the spec.
 @Suite struct SampleAppXcodeProjectTests {
-    let fromSpec = try! ModelLoader.load(TestEnvironment.options(fixture: "sample-app"))
-    let fromProject = try! ModelLoader.load(TestEnvironment.options(fixture: "sample-app", project: "Sample.xcodeproj"))
+    static let fromSpec = try! ModelLoader.load(TestEnvironment.options(fixture: "sample-app"))
+    static let fromProject = try! ModelLoader.load(TestEnvironment.options(fixture: "sample-app", project: "Sample.xcodeproj"))
+    private var fromSpec: BuildModel { Self.fromSpec }
+    private var fromProject: BuildModel { Self.fromProject }
 
     @Test func project() {
         #expect(fromProject.project.kind == .xcodeproj)
@@ -166,7 +169,8 @@ import TestSupport
 }
 
 @Suite struct SynchronizedFoldersTests {
-    let model = try! ModelLoader.load(TestEnvironment.options(fixture: "synchronized-folders"))
+    static let model = try! ModelLoader.load(TestEnvironment.options(fixture: "synchronized-folders"))
+    private var model: BuildModel { Self.model }
 
     private func sources(_ name: String) -> [String] {
         (model.modules[.project(name)]?.sources ?? []).map { model.displayPath($0.path) }
