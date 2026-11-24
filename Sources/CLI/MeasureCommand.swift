@@ -154,8 +154,7 @@ struct MeasureCommand: ParsableCommand {
                 return
             }
 
-            #if os(macOS)
-            guard let xcodebuild = Subprocess.find("xcodebuild") else {
+            guard let xcodebuild = findXcodebuild() else {
                 throw DoctorError("xcodebuild was not found on PATH. Install Xcode Command Line Tools to run `swift-doctor measure`.")
             }
 
@@ -222,12 +221,13 @@ struct MeasureCommand: ParsableCommand {
             if let jsonOut {
                 let outputPath = Paths.absolute(jsonOut)
                 let content = JSONReport.render(report, includeAccepted: includeAccepted, compact: jsonCompact)
-                try content.write(toFile: outputPath, atomically: true, encoding: .utf8)
+                try content.write(toFile: outputPath, atomically: true, encoding: String.Encoding.utf8)
             }
 
             if score {
                 guard let value = report.summary.score else {
-                    throw DoctorError(report.schemes.compactMap(\.scoreOmittedReason).first ?? "score omitted")
+                    let omitted = report.schemes.compactMap { $0.scoreOmittedReason }.first ?? "score omitted"
+                    throw DoctorError(omitted)
                 }
                 print(value)
                 return
@@ -254,7 +254,6 @@ struct MeasureCommand: ParsableCommand {
             if code != 0 {
                 throw ExitCode(code)
             }
-            #endif
         } catch let exit as ExitCode {
             throw exit
         } catch let error as DoctorError {
@@ -266,7 +265,20 @@ struct MeasureCommand: ParsableCommand {
         }
     }
 
-    #if os(macOS)
+    private func findXcodebuild() -> String? {
+        if FileManager.default.isExecutableFile(atPath: "/usr/bin/xcodebuild") {
+            return "/usr/bin/xcodebuild"
+        }
+        let pathValue = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        for dir in pathValue.split(separator: ":") {
+            let candidate = "\(dir)/xcodebuild"
+            if FileManager.default.isExecutableFile(atPath: candidate) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
     /// Runs `xcodebuild` and prefixes every output line with an ISO-8601 UTC timestamp
     /// so `XcodeBuildLogParser` captures exact wall-clock phase timings on local macOS builds.
     private func runTimestampedXcodebuild(
@@ -339,7 +351,6 @@ struct MeasureCommand: ParsableCommand {
         }
         return collector.finish()
     }
-    #endif
 
     private func resolveColor(override: Bool?) -> Bool {
         if let override { return override }
