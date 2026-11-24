@@ -1,6 +1,6 @@
 # swift-doctor
 
-A health diagnostic CLI for Swift and Xcode codebases, modelled on React Doctor.
+A health diagnostic CLI for Swift and Xcode codebases.
 
 `swift-doctor` reads a repository's project files, package manifests, build settings and source code, and reports a ranked set of codebase health findings with a 0-to-100 score and concrete fixes. Build time is the first pillar; the shared project and module graph model lays the foundation for additional Swift and Xcode health pillars. Output is a terminal report or JSON, with no network access unless explicitly requested and no telemetry.
 
