@@ -52,6 +52,12 @@ public struct ScopeSummary: Sendable {
     public let byOrigin: [ModuleOrigin: SourceStatistics]
     /// The number of distinct Swift files.
     public let uniqueSwiftFiles: Int
+    /// The number of distinct Swift files in non-test, non-preview production modules.
+    public let productionSwiftFiles: Int
+    /// Line counts for every unique Swift file in scope, keyed by absolute path.
+    public let swiftLinesByFile: [String: Int]
+    /// Line counts per module in scope.
+    public let swiftLinesByModule: [ModuleID: Int]
     /// The number of distinct source files that more than one module compiles.
     public let filesInSeveralModules: Int
     /// Dependencies of modules in the scope that could not be matched to a module.
@@ -85,6 +91,8 @@ public struct ScopeSummary: Sendable {
         let lines = Dictionary(uniqueKeysWithValues: zip(swiftPaths, counts))
 
         var modules = [ModuleEntry]()
+        var swiftLinesByModule = [ModuleID: Int]()
+        var productionSwiftPaths = Set<String>()
         var totals = SourceStatistics()
         var byOrigin = [ModuleOrigin: SourceStatistics]()
         var byPackage = [String: (origin: ModuleOrigin, modules: Int, statistics: SourceStatistics)]()
@@ -96,11 +104,15 @@ public struct ScopeSummary: Sendable {
                 case .swift:
                     statistics.swiftFiles += 1
                     statistics.swiftLines += lines[source.path] ?? 0
+                    if module.kind != .tests {
+                        productionSwiftPaths.insert(source.path)
+                    }
                 case .cFamily:
                     statistics.cFamilyFiles += 1
                 }
             }
             modules.append(ModuleEntry(id: module.id, origin: module.origin, kind: module.kind, statistics: statistics))
+            swiftLinesByModule[module.id] = statistics.swiftLines
             totals += statistics
             byOrigin[module.origin, default: SourceStatistics()] += statistics
             if let package = module.id.package {
@@ -122,7 +134,10 @@ public struct ScopeSummary: Sendable {
         }
         self.totals = totals
         self.byOrigin = byOrigin
+        self.swiftLinesByFile = lines
+        self.swiftLinesByModule = swiftLinesByModule
         uniqueSwiftFiles = swiftPaths.count
+        productionSwiftFiles = productionSwiftPaths.count
         filesInSeveralModules = owners.values.filter { $0 > 1 }.count
         unresolvedDependencies = unresolved.sorted { ($0.module, $0.dependency) < ($1.module, $1.dependency) }
         let missing = Set(model.missingPackages)

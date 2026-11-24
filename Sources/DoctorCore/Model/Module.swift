@@ -151,6 +151,42 @@ public struct UnresolvedDependency: Hashable, Comparable, Sendable {
     }
 }
 
+/// A Run Script build phase attached to a project target.
+public struct ScriptPhase: Hashable, Sendable {
+    public let name: String
+    public let script: String
+    public let inputPaths: [String]
+    public let inputFileListPaths: [String]
+    public let outputPaths: [String]
+    public let outputFileListPaths: [String]
+    public let basedOnDependencyAnalysis: Bool
+    public let runOnlyForDeploymentPostprocessing: Bool
+
+    public init(
+        name: String,
+        script: String = "",
+        inputPaths: [String] = [],
+        inputFileListPaths: [String] = [],
+        outputPaths: [String] = [],
+        outputFileListPaths: [String] = [],
+        basedOnDependencyAnalysis: Bool = true,
+        runOnlyForDeploymentPostprocessing: Bool = false
+    ) {
+        self.name = name
+        self.script = script
+        self.inputPaths = inputPaths
+        self.inputFileListPaths = inputFileListPaths
+        self.outputPaths = outputPaths
+        self.outputFileListPaths = outputFileListPaths
+        self.basedOnDependencyAnalysis = basedOnDependencyAnalysis
+        self.runOnlyForDeploymentPostprocessing = runOnlyForDeploymentPostprocessing
+    }
+
+    public var hasDeclaredOutputs: Bool {
+        !outputPaths.isEmpty || !outputFileListPaths.isEmpty
+    }
+}
+
 /// A target and what it compiles.
 public struct Module: Sendable {
     public let id: ModuleID
@@ -166,6 +202,10 @@ public struct Module: Sendable {
     public var dependencies: [ModuleDependency]
     /// Declared dependencies that could not be matched to a module.
     public var unresolvedDependencies: [UnresolvedDependency]
+    /// Resolved build settings for the selected configuration (project targets only).
+    public var buildSettings: [String: String]
+    /// Shell script build phases attached to this target (project targets only).
+    public var scriptPhases: [ScriptPhase]
 
     public init(
         id: ModuleID,
@@ -175,7 +215,9 @@ public struct Module: Sendable {
         directory: String? = nil,
         sources: [SourceFile] = [],
         dependencies: [ModuleDependency] = [],
-        unresolvedDependencies: [UnresolvedDependency] = []
+        unresolvedDependencies: [UnresolvedDependency] = [],
+        buildSettings: [String: String] = [:],
+        scriptPhases: [ScriptPhase] = []
     ) {
         self.id = id
         self.origin = origin
@@ -185,6 +227,8 @@ public struct Module: Sendable {
         self.sources = sources
         self.dependencies = dependencies
         self.unresolvedDependencies = unresolvedDependencies
+        self.buildSettings = buildSettings
+        self.scriptPhases = scriptPhases
     }
 
     public var name: String { id.name }

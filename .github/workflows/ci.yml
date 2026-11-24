@@ -31,11 +31,12 @@ jobs:
           path: .build
           key: linux-debug-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
           restore-keys: linux-debug-
-      - name: Test
-        run: swift test
-      - name: Run
+      - name: Build & Test
         run: |
           swift build --product swift-doctor
+          swift test
+      - name: Run
+        run: |
           "$(swift build --show-bin-path)/swift-doctor" --version
           "$(swift build --show-bin-path)/swift-doctor" --help
       - name: Output for the fixtures matches Fixtures/expected

@@ -5,14 +5,28 @@ import DoctorCore
 struct SwiftDoctorCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "swift-doctor",
-        abstract: "Diagnose health and build issues in Swift and Xcode projects.",
+        abstract: "Diagnose build, performance, correctness, architecture, security, and accessibility issues in Swift and Xcode projects.",
         discussion: """
-        Reads a repository's project description and package manifests and reports what a \
-        scheme compiles. Pre-release: rules are not implemented yet. Nothing is built, and \
-        nothing is downloaded unless --fetch is passed.
+        Local, deterministic, offline-by-default health scanner for Swift and Xcode repositories.
+        Computes a unified 0-100 health score and ranked, actionable findings without building the project
+        or downloading anything unless --fetch or --online is passed.
+
+        Examples:
+          swift-doctor
+          swift-doctor ./MyApp --scheme App --verbose
+          swift-doctor ./MyApp --scheme App,Widget --json
+          swift-doctor ./MyApp --cold-seconds 180 --blocking error
+          swift-doctor rules list --category Build
+          swift-doctor why build/third-party-source::lottie-ios
         """,
         version: SwiftDoctor.version,
-        subcommands: [AnalyzeCommand.self, ModelCommand.self],
+        subcommands: [
+            AnalyzeCommand.self,
+            RulesCommand.self,
+            WhyCommand.self,
+            ModelCommand.self,
+            VersionCommand.self,
+        ],
         defaultSubcommand: AnalyzeCommand.self
     )
 }

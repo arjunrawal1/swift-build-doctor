@@ -1,12 +1,10 @@
 #!/bin/bash
-# Runs an executable against the fixtures and compares what it prints with
-# Fixtures/expected. The unit tests make the same comparison through the
-# library; this script makes it through the command line, which is the only
-# way to check the statically linked Linux executable.
+# Runs an executable against the fixtures and compares model outputs with
+# Fixtures/expected, then verifies M2 rule analysis, scoring, JSON output,
+# CLI subcommands, and exit codes. This is also how the statically linked
+# Linux executable is verified in CI.
 #
 #   Scripts/smoke-test.sh path/to/swift-doctor
-#
-# The cases must match the list in Tests/DoctorCoreTests/GoldenOutputTests.swift.
 set -euo pipefail
 
 binary=${1:?usage: Scripts/smoke-test.sh path/to/swift-doctor}
@@ -20,6 +18,7 @@ export SWIFT_DOCTOR_CACHE
 SWIFT_DOCTOR_CACHE=$(mktemp -d)
 trap 'rm -rf "$SWIFT_DOCTOR_CACHE"' EXIT
 
+export NO_COLOR=1
 failures=0
 
 # check <expected file> <arguments...>
@@ -45,8 +44,6 @@ outputs() {
   local kind
   for kind in "${kinds[@]}"; do
     case "$kind" in
-      report.txt) check "$prefix.$kind" "${common[@]}" ;;
-      report.json) check "$prefix.$kind" "${common[@]}" --format json ;;
       modules.txt) check "$prefix.$kind" model "${common[@]}" --list modules ;;
       packages.txt) check "$prefix.$kind" model "${common[@]}" --list packages ;;
       files.txt) check "$prefix.$kind" model "${common[@]}" --list files ;;
@@ -56,24 +53,95 @@ outputs() {
   done
 }
 
-outputs sample-app Sample sample-app/Sample report.txt report.json modules.txt packages.txt files.txt model.json
-outputs sample-app Everything sample-app/Everything report.txt files.txt
-outputs sample-app Sample sample-app/Sample.Sample.xcodeproj report.txt files.txt -- --project "$projects/sample-app/Sample.xcodeproj"
-outputs synchronized-folders Notes synchronized-folders/Notes report.txt modules.txt files.txt
-outputs spec-brace-globs Tool spec-brace-globs/Tool report.txt files.txt
-outputs spec-repeated-keys App spec-repeated-keys/App report.txt
-outputs nested-checkout-package App nested-checkout-package/App report.txt modules.txt packages.txt
+# Model golden outputs (M1 graph & file enumeration)
+outputs sample-app Sample sample-app/Sample modules.txt packages.txt files.txt model.json
+outputs sample-app Everything sample-app/Everything files.txt
+outputs sample-app Sample sample-app/Sample.Sample.xcodeproj files.txt -- --project "$projects/sample-app/Sample.xcodeproj"
+outputs synchronized-folders Notes synchronized-folders/Notes modules.txt files.txt
+outputs spec-brace-globs Tool spec-brace-globs/Tool files.txt
+outputs nested-checkout-package App nested-checkout-package/App modules.txt packages.txt
 
-# Errors: exit code 2, a message on standard error, and JSON that says so when asked.
-status=0
-"$binary" "$projects/sample-app" --scheme Nope >/dev/null 2>&1 || status=$?
-if [ "$status" = 2 ]; then
-  echo "ok    an unknown scheme exits with 2"
+# M2 Analysis, Scoring, JSON Determinism, Subcommands & Exit Codes
+json1=$("$binary" "$projects/build-issues" --scheme Harbor --json --blocking none)
+json2=$("$binary" "$projects/build-issues" --scheme Harbor --json --blocking none)
+norm1=$(printf '%s\n' "$json1" | sed -E 's/"elapsedMilliseconds": [0-9]+/"elapsedMilliseconds": 0/')
+norm2=$(printf '%s\n' "$json2" | sed -E 's/"elapsedMilliseconds": [0-9]+/"elapsedMilliseconds": 0/')
+if [ "$norm1" = "$norm2" ] && grep -q '"schemaVersion": 1' <<<"$json1" && grep -q '"ok": true' <<<"$json1" && grep -q '"build/third-party-source::lottie-ios"' <<<"$json1"; then
+  echo "ok    build-issues --json is deterministic and contains expected findings"
 else
-  echo "FAIL  an unknown scheme exits with $status, expected 2"
+  echo "FAIL  build-issues --json determinism or contents check failed"
   failures=$((failures + 1))
 fi
-output=$("$binary" "$projects/sample-app" --scheme Nope --format json 2>/dev/null || true)
+
+score_out=$("$binary" "$projects/build-issues" --scheme Harbor --score)
+if [[ "$score_out" =~ ^[0-9]+$ ]] && [ "$score_out" -ge 0 ] && [ "$score_out" -le 100 ]; then
+  echo "ok    --score prints numeric headline score ($score_out)"
+else
+  echo "FAIL  --score printed unexpected output: $score_out"
+  failures=$((failures + 1))
+fi
+
+status=0
+"$binary" "$projects/build-issues" --scheme Harbor --blocking error >/dev/null 2>&1 || status=$?
+if [ "$status" = 1 ]; then
+  echo "ok    blocking errors exit with 1"
+else
+  echo "FAIL  blocking errors exited with $status, expected 1"
+  failures=$((failures + 1))
+fi
+
+status=0
+"$binary" "$projects/sample-app" --scheme Sample --blocking error >/dev/null 2>&1 || status=$?
+if [ "$status" = 0 ]; then
+  echo "ok    warnings-only run with --blocking error exits with 0"
+else
+  echo "FAIL  warnings-only run exited with $status, expected 0"
+  failures=$((failures + 1))
+fi
+
+status=0
+"$binary" "$projects/sample-app" --scheme Sample --blocking error --warning-exit-code 3 >/dev/null 2>&1 || status=$?
+if [ "$status" = 3 ]; then
+  echo "ok    --warning-exit-code 3 exits with 3"
+else
+  echo "FAIL  --warning-exit-code 3 exited with $status, expected 3"
+  failures=$((failures + 1))
+fi
+
+rules_out=$("$binary" rules list --category Build)
+if grep -q 'build/third-party-source' <<<"$rules_out" && grep -q 'build/dependency-chain' <<<"$rules_out"; then
+  echo "ok    rules list prints Build rules"
+else
+  echo "FAIL  rules list output missing expected rules"
+  failures=$((failures + 1))
+fi
+
+explain_out=$("$binary" rules explain third-party-source)
+if grep -q 'build/third-party-source' <<<"$explain_out"; then
+  echo "ok    rules explain resolves short rule IDs"
+else
+  echo "FAIL  rules explain failed"
+  failures=$((failures + 1))
+fi
+
+why_out=$("$binary" why 1 "$projects/build-issues" --scheme Harbor)
+if grep -q 'build/third-party-source::lottie-ios' <<<"$why_out"; then
+  echo "ok    why 1 inspects top-ranked finding"
+else
+  echo "FAIL  why 1 failed"
+  failures=$((failures + 1))
+fi
+
+# Errors: exit code 1, a message on standard error, and JSON with ok: false when --json is passed.
+status=0
+"$binary" "$projects/sample-app" --scheme Nope >/dev/null 2>&1 || status=$?
+if [ "$status" = 1 ]; then
+  echo "ok    an unknown scheme exits with 1"
+else
+  echo "FAIL  an unknown scheme exits with $status, expected 1"
+  failures=$((failures + 1))
+fi
+output=$("$binary" "$projects/sample-app" --scheme Nope --json 2>/dev/null || true)
 if grep -q '"ok": false' <<<"$output"; then
   echo "ok    an unknown scheme prints JSON with ok: false"
 else

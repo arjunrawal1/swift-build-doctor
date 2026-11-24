@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arjunrawal1.github.io/swift-doctor/schema/doctor.config.schema.json",
+  "title": "swift-doctor configuration",
+  "description": "Configuration schema for doctor.config.json and doctor.config.jsonc.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri"
+    },
+    "rootDir": {
+      "type": "string",
+      "description": "Default project directory to analyze."
+    },
+    "schemes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Default Xcode schemes or SwiftPM targets to analyze."
+    },
+    "configuration": {
+      "type": "string",
+      "default": "Debug",
+      "description": "Xcode build configuration to analyze."
+    },
+    "basis": {
+      "type": "string",
+      "enum": ["static", "log", "measured"],
+      "description": "Required build measurement basis for scoring."
+    },
+    "blocking": {
+      "type": "string",
+      "enum": ["error", "warning", "none"],
+      "default": "error",
+      "description": "Minimum severity that causes exit code 1."
+    },
+    "warnings": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether warnings are included in output."
+    },
+    "scope": {
+      "type": "string",
+      "enum": ["all", "diff"],
+      "default": "all"
+    },
+    "base": {
+      "type": "string",
+      "default": "origin/main"
+    },
+    "verbose": {
+      "type": "boolean",
+      "default": false
+    },
+    "respectInlineDisables": {
+      "type": "boolean",
+      "default": true
+    },
+    "categories": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Build": { "$ref": "#/$defs/ruleSetting" },
+        "Performance": { "$ref": "#/$defs/ruleSetting" },
+        "Correctness": { "$ref": "#/$defs/ruleSetting" },
+        "Architecture": { "$ref": "#/$defs/ruleSetting" },
+        "Security": { "$ref": "#/$defs/ruleSetting" },
+        "Accessibility": { "$ref": "#/$defs/ruleSetting" }
+      }
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/ruleSetting" }
+    },
+    "ignore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "files": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "targets": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["files", "rules"],
+            "additionalProperties": false,
+            "properties": {
+              "files": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string" }
+              },
+              "rules": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string" }
+              }
+            }
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "reason": { "type": "string" },
+              "expires": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "surfaces": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cli": { "$ref": "#/$defs/surfaceDisplay" },
+        "prComment": { "$ref": "#/$defs/surfaceDisplay" },
+        "ciFailure": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "blockOn": {
+              "type": "string",
+              "enum": ["error", "warning", "none"]
+            }
+          }
+        }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "slowTypeCheckMs": { "type": "integer", "minimum": 1, "default": 100 },
+        "oversizedModuleShare": { "type": "number", "minimum": 0.01, "maximum": 1.0, "default": 0.08 },
+        "oversizedModuleMinLines": { "type": "integer", "minimum": 0, "default": 2000 },
+        "maxDynamicFrameworks": { "type": "integer", "minimum": 1, "default": 6 },
+        "looseAssetMaxBytes": { "type": "integer", "minimum": 1, "default": 2097152 },
+        "giantViewLines": { "type": "integer", "minimum": 10, "default": 250 },
+        "highComplexity": { "type": "integer", "minimum": 1, "default": 15 },
+        "generatedCodeMinLines": { "type": "integer", "minimum": 100, "default": 5000 },
+        "thirdPartyMinShare": { "type": "number", "minimum": 0.0, "maximum": 1.0, "default": 0.01 }
+      }
+    }
+  },
+  "$defs": {
+    "ruleSetting": {
+      "type": "string",
+      "enum": ["off", "warn", "error"]
+    },
+    "surfaceDisplay": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxFindings": { "type": "integer", "minimum": 1 },
+        "showWarnings": { "type": "boolean" },
+        "includeAccepted": { "type": "boolean" }
+      }
+    }
+  }
+}

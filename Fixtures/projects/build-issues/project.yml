@@ -1,0 +1,49 @@
+name: Harbor
+options:
+  bundleIdPrefix: com.example.harbor
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  lottie-ios:
+    url: https://github.com/airbnb/lottie-ios
+    from: 4.5.0
+settings:
+  configs:
+    Debug:
+      SWIFT_COMPILATION_MODE: wholemodule
+      ONLY_ACTIVE_ARCH: "NO"
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+targets:
+  HarborApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/App
+      - path: Sources/Shared
+    dependencies:
+      - package: lottie-ios
+        product: Lottie
+      - target: HarborWidget
+        embed: true
+    postBuildScripts:
+      - name: Stamp Build Metadata
+        script: "echo built"
+        basedOnDependencyAnalysis: false
+  HarborWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/Widget
+      - path: Sources/Shared
+    postBuildScripts:
+      - name: Stamp Build Metadata
+        script: "echo built"
+        basedOnDependencyAnalysis: false
+schemes:
+  Harbor:
+    build:
+      targets:
+        HarborApp: all

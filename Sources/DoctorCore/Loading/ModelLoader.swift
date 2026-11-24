@@ -23,6 +23,10 @@ public struct ModelLoader {
         public var withoutToolchain = false
         /// Where evaluated manifests and fetched packages are kept. `nil` disables both.
         public var cacheDirectory: String? = ManifestLoader.defaultCacheDirectory()
+        /// Bypass reading and writing the manifest cache.
+        public var noCache = false
+        /// Run loaders on one thread instead of across CPU cores.
+        public var noParallel = false
         public var environment: [String: String] = ProcessInfo.processInfo.environment
 
         public init(root: String) {
@@ -67,8 +71,14 @@ public struct ModelLoader {
 
         // Packages.
         let swiftPath = options.withoutToolchain ? nil : (options.swiftPath ?? Subprocess.find("swift", environment: options.environment))
-        let manifests = ManifestLoader(swiftPath: swiftPath, cacheDirectory: options.cacheDirectory, environment: options.environment)
-        var graph = PackageGraph(checkouts: checkouts, manifests: manifests, pinned: pins.isEmpty ? nil : Set(pins.map(\.identity)))
+        let manifestCache = options.noCache ? nil : options.cacheDirectory
+        let manifests = ManifestLoader(swiftPath: swiftPath, cacheDirectory: manifestCache, environment: options.environment)
+        var graph = PackageGraph(
+            checkouts: checkouts,
+            manifests: manifests,
+            pinned: pins.isEmpty ? nil : Set(pins.map(\.identity)),
+            maxConcurrency: options.noParallel ? 1 : ProcessInfo.processInfo.activeProcessorCount
+        )
         graph.load(startingFrom: contents.packages)
         diagnostics += graph.diagnostics
 
@@ -137,7 +147,9 @@ public struct ModelLoader {
             packages: packages,
             pins: pins,
             missingPackages: graph.missing.sorted(),
-            diagnostics: diagnostics
+            diagnostics: diagnostics,
+            projectBuildSettings: contents.projectBuildSettings,
+            ciWorkflows: CIWorkflowReader.read(root: root)
         )
     }
 

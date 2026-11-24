@@ -102,6 +102,26 @@ public struct PackageRecord: Sendable {
     }
 }
 
+/// Build-related facts extracted from CI workflow files (such as `.github/workflows/*.yml`).
+public struct CIWorkflowInfo: Sendable, Equatable {
+    public var files: [String]
+    public var xcodebuildFlags: Set<String>
+    public var commandLineSettings: [String: String]
+    public var xcodeVersions: [String]
+
+    public init(
+        files: [String] = [],
+        xcodebuildFlags: Set<String> = [],
+        commandLineSettings: [String: String] = [:],
+        xcodeVersions: [String] = []
+    ) {
+        self.files = files
+        self.xcodebuildFlags = xcodebuildFlags
+        self.commandLineSettings = commandLineSettings
+        self.xcodeVersions = xcodeVersions
+    }
+}
+
 /// Everything the rules read: the modules of a repository, how they depend on each other, and
 /// which of them each scheme builds.
 public struct BuildModel: Sendable {
@@ -117,6 +137,10 @@ public struct BuildModel: Sendable {
     /// Identities of packages that are depended on but have no sources on disk.
     public var missingPackages: [String]
     public var diagnostics: [Diagnostic]
+    /// Project-level resolved build settings for the selected configuration.
+    public var projectBuildSettings: [String: String]
+    /// Facts parsed from CI workflow files in the repository.
+    public var ciWorkflows: CIWorkflowInfo
 
     public init(
         root: String,
@@ -126,7 +150,9 @@ public struct BuildModel: Sendable {
         packages: [PackageRecord],
         pins: [PackagePin],
         missingPackages: [String],
-        diagnostics: [Diagnostic]
+        diagnostics: [Diagnostic],
+        projectBuildSettings: [String: String] = [:],
+        ciWorkflows: CIWorkflowInfo = CIWorkflowInfo()
     ) {
         self.root = root
         self.project = project
@@ -136,6 +162,8 @@ public struct BuildModel: Sendable {
         self.pins = pins
         self.missingPackages = missingPackages
         self.diagnostics = diagnostics
+        self.projectBuildSettings = projectBuildSettings
+        self.ciWorkflows = ciWorkflows
     }
 
     /// A path relative to the repository when the file is inside it, otherwise unchanged.

@@ -9,6 +9,8 @@ public indirect enum JSONValue: Sendable, Equatable {
     case integer(Int)
     /// Written with four decimal places.
     case fraction(Double)
+    /// Written with a specific number of decimal places.
+    case decimal(Double, places: Int)
     case bool(Bool)
     case null
 
@@ -16,30 +18,34 @@ public indirect enum JSONValue: Sendable, Equatable {
         lhs.serialized() == rhs.serialized()
     }
 
-    /// Pretty-printed with two-space indentation and a trailing line feed.
-    public func serialized() -> String {
+    /// Pretty-printed with two-space indentation (or single-line when `compact` is true), with a trailing line feed.
+    public func serialized(compact: Bool = false) -> String {
         var output = ""
-        write(to: &output, indent: 0)
+        write(to: &output, indent: 0, compact: compact)
         output.append("\n")
         return output
     }
 
-    private func write(to output: inout String, indent: Int) {
-        let padding = String(repeating: "  ", count: indent + 1)
-        let closing = String(repeating: "  ", count: indent)
+    private func write(to output: inout String, indent: Int, compact: Bool) {
+        let padding = compact ? "" : String(repeating: "  ", count: indent + 1)
+        let closing = compact ? "" : String(repeating: "  ", count: indent)
         switch self {
         case let .object(members):
             if members.isEmpty {
                 output.append("{}")
                 return
             }
-            output.append("{\n")
+            output.append(compact ? "{" : "{\n")
             for (index, member) in members.enumerated() {
                 output.append(padding)
                 output.append(Self.quote(member.key))
-                output.append(": ")
-                member.value.write(to: &output, indent: indent + 1)
-                output.append(index == members.count - 1 ? "\n" : ",\n")
+                output.append(compact ? ":" : ": ")
+                member.value.write(to: &output, indent: indent + 1, compact: compact)
+                if compact {
+                    if index < members.count - 1 { output.append(",") }
+                } else {
+                    output.append(index == members.count - 1 ? "\n" : ",\n")
+                }
             }
             output.append(closing + "}")
         case let .array(elements):
@@ -47,11 +53,15 @@ public indirect enum JSONValue: Sendable, Equatable {
                 output.append("[]")
                 return
             }
-            output.append("[\n")
+            output.append(compact ? "[" : "[\n")
             for (index, element) in elements.enumerated() {
                 output.append(padding)
-                element.write(to: &output, indent: indent + 1)
-                output.append(index == elements.count - 1 ? "\n" : ",\n")
+                element.write(to: &output, indent: indent + 1, compact: compact)
+                if compact {
+                    if index < elements.count - 1 { output.append(",") }
+                } else {
+                    output.append(index == elements.count - 1 ? "\n" : ",\n")
+                }
             }
             output.append(closing + "]")
         case let .string(value):
@@ -60,6 +70,8 @@ public indirect enum JSONValue: Sendable, Equatable {
             output.append(String(value))
         case let .fraction(value):
             output.append(Self.fixed(value, places: 4))
+        case let .decimal(value, places):
+            output.append(Self.fixed(value, places: places))
         case let .bool(value):
             output.append(value ? "true" : "false")
         case .null:

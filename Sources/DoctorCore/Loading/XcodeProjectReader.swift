@@ -24,6 +24,7 @@ struct ProjectContents {
     var schemes: [SchemeDescription] = []
     var packages: [ProjectPackageReference] = []
     var diagnostics: [Diagnostic] = []
+    var projectBuildSettings: [String: String] = [:]
 }
 
 /// Reads targets, sources, dependencies and schemes from an `XcodeProj`, whether it was read
@@ -55,16 +56,27 @@ struct XcodeProjectReader {
         }
 
         let projectSettings = SettingsLayer(configurationList: project.buildConfigurationList, configuration: configuration, sourceRoot: sourceRoot)
+        contents.projectBuildSettings = projectSettings.allSettings()
 
         for target in targets {
             let id = ModuleID.project(target.name)
-            let settings = [
-                SettingsLayer(configurationList: target.buildConfigurationList, configuration: configuration, sourceRoot: sourceRoot),
-                projectSettings,
-            ]
+            let targetSettings = SettingsLayer(configurationList: target.buildConfigurationList, configuration: configuration, sourceRoot: sourceRoot)
+            let settings = [targetSettings, projectSettings]
             let platform = Self.platform(from: settings)
 
-            var module = Module(id: id, origin: .project, kind: Self.kind(of: target), platform: platform)
+            var mergedSettings = contents.projectBuildSettings
+            for (key, value) in targetSettings.allSettings() {
+                mergedSettings[key] = value
+            }
+
+            var module = Module(
+                id: id,
+                origin: .project,
+                kind: Self.kind(of: target),
+                platform: platform,
+                buildSettings: mergedSettings,
+                scriptPhases: Self.scriptPhases(of: target)
+            )
             module.sources = sources(of: target, platform: platform, diagnostics: &contents.diagnostics)
 
             var dependencies = Set<ModuleDependency>()
@@ -307,6 +319,25 @@ struct XcodeProjectReader {
         }
     }
 
+    private static func scriptPhases(of target: PBXTarget) -> [ScriptPhase] {
+        var phases = [ScriptPhase]()
+        for case let phase as PBXShellScriptBuildPhase in target.buildPhases {
+            let rawName = phase.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let name = rawName.isEmpty ? "Run Script" : rawName
+            phases.append(ScriptPhase(
+                name: name,
+                script: phase.shellScript ?? "",
+                inputPaths: phase.inputPaths,
+                inputFileListPaths: phase.inputFileListPaths ?? [],
+                outputPaths: phase.outputPaths,
+                outputFileListPaths: phase.outputFileListPaths ?? [],
+                basedOnDependencyAnalysis: !phase.alwaysOutOfDate,
+                runOnlyForDeploymentPostprocessing: phase.runOnlyForDeploymentPostprocessing
+            ))
+        }
+        return phases
+    }
+
     private static func productFileName(of target: PBXTarget) -> String? {
         target.product?.path ?? target.product?.name
     }
@@ -382,6 +413,16 @@ struct SettingsLayer {
             return value.stringValue ?? value.arrayValue?.joined(separator: " ")
         }
         return configFile[key]
+    }
+
+    func allSettings() -> [String: String] {
+        var merged = configFile
+        for (key, value) in settings {
+            if let text = value.stringValue ?? value.arrayValue?.joined(separator: " ") {
+                merged[key] = text
+            }
+        }
+        return merged
     }
 }
 

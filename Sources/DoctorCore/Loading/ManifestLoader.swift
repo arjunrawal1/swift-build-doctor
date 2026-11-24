@@ -48,8 +48,8 @@ struct ManifestLoader: Sendable {
 
     /// Reads the manifests of several packages at once. The result has one entry per
     /// directory, in the same order.
-    func load(packageDirectories: [String]) -> [Result<PackageManifest, DoctorError>] {
-        parallelMap(packageDirectories) { directory in
+    func load(packageDirectories: [String], maxConcurrency: Int = ProcessInfo.processInfo.activeProcessorCount) -> [Result<PackageManifest, DoctorError>] {
+        parallelMap(packageDirectories, maxConcurrency: maxConcurrency) { directory in
             Result { try load(packageDirectory: directory) }.mapError { error in
                 (error as? DoctorError) ?? DoctorError("\(error)")
             }

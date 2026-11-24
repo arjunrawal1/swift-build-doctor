@@ -15,6 +15,7 @@ struct PackageGraph {
     /// package that is not pinned was not part of the resolved graph, typically because a
     /// trait or a condition switched it off, so it is not expected on disk.
     let pinned: Set<String>?
+    let maxConcurrency: Int
 
     private(set) var packages: [String: Package] = [:]
     /// Identities of remote packages that are depended on but have no checkout.
@@ -28,10 +29,16 @@ struct PackageGraph {
     /// Traits switched on for each package by the packages that depend on it.
     private var requestedTraits: [String: Set<String>] = [:]
 
-    init(checkouts: PackageCheckouts, manifests: ManifestLoader, pinned: Set<String>?) {
+    init(
+        checkouts: PackageCheckouts,
+        manifests: ManifestLoader,
+        pinned: Set<String>?,
+        maxConcurrency: Int = ProcessInfo.processInfo.activeProcessorCount
+    ) {
         self.checkouts = checkouts
         self.manifests = manifests
         self.pinned = pinned
+        self.maxConcurrency = maxConcurrency
     }
 
     /// Reads the given packages and everything they depend on. Each round reads the manifests
@@ -94,7 +101,7 @@ struct PackageGraph {
         while !pending.isEmpty {
             let batch = pending
             pending = []
-            let results = manifests.load(packageDirectories: batch.map(\.directory))
+            let results = manifests.load(packageDirectories: batch.map(\.directory), maxConcurrency: maxConcurrency)
             for (item, result) in zip(batch, results) {
                 switch result {
                 case let .success(manifest):

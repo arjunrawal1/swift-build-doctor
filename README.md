@@ -1,107 +1,96 @@
 # swift-doctor
 
-A health diagnostic CLI for Swift and Xcode codebases.
+A local, offline-by-default health diagnostic CLI for Swift and Xcode codebases.
 
-`swift-doctor` reads a repository's project files, package manifests, build settings and source code, and reports a ranked set of codebase health findings with a 0-to-100 score and concrete fixes. Build time is the first pillar; the shared project and module graph model lays the foundation for additional Swift and Xcode health pillars. Output is a terminal report or JSON, with no network access unless explicitly requested and no telemetry.
+`swift-doctor` reads a repository's project files, package manifests, build settings, CI workflows, git history, and source code, and reports a ranked set of codebase health findings with a unified 0-to-100 score and concrete fixes. Nothing is built, no telemetry is collected, and no network calls are made unless `--fetch` or `--online` is explicitly passed.
 
 ## Status
 
-Pre-release. Milestone M1 (the shared project, package and module graph model) is in place: the tool reads a repository and reports what a scheme compiles. Diagnostic rules, scoring and distribution are in progress, and there is nothing to install yet.
+Milestone M2 is in place:
+- **6-pillar rule engine** (`Build`, `Performance`, `Correctness`, `Architecture`, `Security`, `Accessibility`) with domain tags, capability gating, and `skippedChecks` reporting.
+- **Unified local 0–100 scorer** with active-pillar weight normalization (`Build` normalized to `1.00` during M2), top-3 fix score projection, and anti-gaming accounting (`acceptedPoints`).
+- **9 static `build/*` rules**: `build/third-party-source`, `build/always-run-script`, `build/debug-settings`, `build/duplicate-compilation`, `build/macro-toolchain`, plus 4 structural hotspots (`build/generated-code`, `build/oversized-module`, `build/rebuild-fanout`, `build/dependency-chain`).
+- **`doctor.config.json` / `.jsonc` configuration** with JSON Schemas (`Schemas/doctor.config.schema.json` and `Schemas/report.schema.json`).
+- **Terminal & camelCase JSON reports**, `rules` management subcommands, `why <id>` inspection, and `model` introspection.
 
-## What it does today
+## Usage
 
-Run it in a repository and name a scheme:
+```bash
+# Scan the current repository (shows score, pillar breakdown, and top 3 findings)
+swift-doctor --scheme App
 
+# Show every finding, fix steps, and finding IDs
+swift-doctor ./MyApp --scheme App --verbose
+
+# Emit deterministic camelCase JSON (or write to file)
+swift-doctor ./MyApp --scheme App --json
+swift-doctor ./MyApp --scheme App --json-out report.json --json-compact
+
+# Print only the 0-100 headline score
+swift-doctor ./MyApp --scheme App --score
+
+# Calibrate static build savings with your measured cold build duration
+swift-doctor ./MyApp --scheme App --cold-seconds 180
+
+# Inspect or configure rules
+swift-doctor rules list --category Build
+swift-doctor rules explain build/third-party-source
+swift-doctor rules set build/oversized-module off
+swift-doctor why 1 ./MyApp --scheme App
+
+# Inspect the resolved build graph directly
+swift-doctor model ./MyApp --scheme App --list modules
 ```
-$ swift-doctor --scheme Sample
-swift-doctor · Sample · scheme "Sample" · Debug
 
-Read      project.yml and 1 include, 2 local packages, 3 remote packages
-Compiles  18 Swift files, 608 lines, 12 modules, plus 2 C-family files; 56% of lines are third-party
-```
+### Exit codes
 
-It reads:
-
-- **The project**: an XcodeGen spec or an `.xcodeproj`, including folders that Xcode keeps in sync with the file system. With several candidates in the repository, choose one with `--project`.
-- **Swift packages**: local packages, and remote packages whose sources are on disk. Manifests are evaluated with `swift package dump-package`, so targets that a manifest computes are found. Without a Swift toolchain it falls back to reading manifests as text and says that the result is approximate.
-- **`Package.resolved`**, for the pinned versions.
-
-From these it works out which modules the scheme builds, following target and package dependencies and their platform conditions, and which files each module compiles.
-
-| Command | Prints |
+| Code | Meaning |
 | --- | --- |
-| `swift-doctor [path] --scheme <name>` | The summary above. |
-| `swift-doctor model [path] --scheme <name>` | One line per module: origin, kind, Swift files, Swift lines, C-family files. |
-| `... model --list files` | Every compiled file with the module that compiles it. |
-| `... model --list packages` | One line per package, with its pinned version. |
-| `... model --list schemes` | The schemes and the targets each builds. |
-| `... model --list unresolved` | Dependencies that could not be matched to a module. |
+| `0` | Clean run (or only non-blocking findings) |
+| `1` | Blocking findings (per `--blocking error\|warning\|none`), invalid arguments/config, or analysis error |
+| `<code>` | Warnings present without blocking errors when `--warning-exit-code <code>` is set |
 
-Add `--format json` to either command for JSON. Errors exit with code 2; with `--format json` they are also reported as a JSON document with `"ok": false`.
+### Configuration (`doctor.config.json` / `.jsonc`)
 
-### Remote packages
+`swift-doctor` walks up from the scanned directory to discover `doctor.config.json` or `doctor.config.jsonc` (comments and trailing commas supported). See `Schemas/doctor.config.schema.json` for all fields, including:
+- `schemes`, `configuration`, `blocking`, `warnings`, `verbose`
+- `categories` (`Build`, `Performance`, `Correctness`, `Architecture`, `Security`, `Accessibility`) and per-rule `rules` (`off` | `warn` | `error`)
+- `ignore` (`rules`, `files`, `targets`, `tags`, `overrides`, and time-bounded `findings` with `expires`)
+- `surfaces` (`cli`, `prComment`, `ciFailure`) and `thresholds`
 
-The sources of remote packages are looked for in `SourcePackages/checkouts` and `.build/checkouts` inside the repository, or wherever `--checkouts <dir>` points. That is the directory `xcodebuild -clonedSourcePackagesDirPath` fills, and it is in Xcode's DerivedData folder otherwise.
+### Remote packages & cache
 
-`--fetch` downloads every package pinned in `Package.resolved` at its pinned revision into the tool's cache, and later runs reuse those copies. Nothing is downloaded without `--fetch`. A package that is needed but not on disk is named in the output and left out of the counts.
+Remote package sources are looked up in `SourcePackages/checkouts` and `.build/checkouts`, or wherever `--checkouts <dir>` points. Pass `--fetch` to download pinned packages from `Package.resolved` into the local cache (`~/Library/Caches/swift-doctor` on macOS, `$XDG_CACHE_HOME/swift-doctor` or `~/.cache/swift-doctor` on Linux; override with `SWIFT_DOCTOR_CACHE`). Pass `--online` to enable optional GitHub Releases prebuilt XCFramework lookups.
 
-### What is not read yet
+## Building & Testing
 
-- `.xcworkspace` files and projects that refer to other projects.
-- A repository that is only a Swift package, with no Xcode project.
-- Package checkouts in DerivedData; name the directory with `--checkouts`.
-- Files that are generated during the build, such as asset symbols and resource accessors. A build log lists a few more compiled files than this tool for that reason.
-
-Manifests are evaluated by the Swift toolchain on the machine. A manifest that behaves differently on Linux and macOS, or has a variant for another Swift version, is read as this toolchain sees it.
-
-### Cache
-
-Evaluated manifests and fetched packages are kept in `~/Library/Caches/swift-doctor` on macOS and in `$XDG_CACHE_HOME/swift-doctor` or `~/.cache/swift-doctor` on Linux. Set `SWIFT_DOCTOR_CACHE` to use another directory. Evaluating a manifest writes nothing into the package.
-
-## Building
-
-You need Swift 6.0 or later: Xcode 16 or later on macOS, or a [swift.org toolchain](https://www.swift.org/install/) on Linux.
+Requires Swift 6.0 or later (Xcode 16+ on macOS or a [swift.org toolchain](https://www.swift.org/install/) on Linux).
 
 ```bash
 swift build
 swift test
-swift run swift-doctor --help
+Scripts/smoke-test.sh "$(swift build --show-bin-path)/swift-doctor"
 ```
 
 Release executables are built by `Scripts/build-release.sh` and written to `dist/`:
 
 | Command | Result |
 | --- | --- |
-| `Scripts/build-release.sh macos-universal` | One macOS executable for arm64 and x86_64. |
-| `Scripts/build-release.sh linux-x86_64` | A statically linked Linux executable. |
-| `Scripts/build-release.sh linux-aarch64` | The same for arm64, cross-compiled. |
-
-The Linux builds link against musl and need the [Swift static Linux SDK](https://www.swift.org/documentation/articles/static-linux-getting-started.html) that matches your toolchain. The resulting executable depends on no shared library.
+| `Scripts/build-release.sh macos-universal` | Universal macOS executable (`arm64` + `x86_64`). |
+| `Scripts/build-release.sh linux-x86_64` | Statically linked Linux executable (musl). |
+| `Scripts/build-release.sh linux-aarch64` | Statically linked Linux `arm64` executable (musl). |
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `Sources/CLI` | The `swift-doctor` command. |
-| `Sources/DoctorCore` | The library behind the command: loaders in `Loading`, the model in `Model` and `Graph`, output in `Report`. |
-| `Tests` | Unit tests. `Tests/VendorTests` covers the patches described in `Vendor/README.md`. |
-| `Fixtures` | Synthetic repositories that the tests read, and the output expected for them. See [Fixtures/README.md](Fixtures/README.md). |
-| `Vendor` | Patched copies of three upstream packages. See [Vendor/README.md](Vendor/README.md). |
-| `Scripts` | `vendor.sh` re-creates `Vendor`; `build-release.sh` builds release executables; `smoke-test.sh` checks an executable against `Fixtures/expected`. |
-
-## Testing
-
-`swift test` runs the unit tests. They evaluate the fixtures' package manifests, so they need the `swift` command.
-
-The output for each fixture is compared with the files in `Fixtures/expected`, twice: by the unit tests through the library, and by `Scripts/smoke-test.sh <executable>` through the command line. The second is how the statically linked Linux executable is tested, because the unit tests cannot run against musl. After an intended change to the output, rewrite the expected files with:
-
-```bash
-SWIFT_DOCTOR_REGENERATE_FIXTURES=1 swift test --filter GoldenOutputTests
-```
-
-## Continuous integration
-
-Every pull request is built and tested on Linux, and the static Linux executable is built and checked against the fixtures. The macOS job runs on pushes to `main` and on manual runs. To run it on a pull request, put `[macos]` in the message of the pull request's latest commit.
+| `Sources/CLI` | `swift-doctor` CLI (`analyze`, `rules`, `why`, `model`, `version`). |
+| `Sources/DoctorCore` | Project/package loaders (`Loading`), model & graph (`Model`, `Graph`), rule engine (`Engine`), rules (`Rules`), scorer (`Scoring`), config (`Config`), and reports (`Report`). |
+| `Schemas` | Draft 2020-12 JSON Schemas for `doctor.config.json` and `--json` reports. |
+| `Tests` | Unit, scoring, config, golden, CLI integration, and vendor patch tests. |
+| `Fixtures` | Synthetic repositories and golden expectations. |
+| `Vendor` | Patched copies of upstream packages (verified by `Scripts/vendor.sh --check`). |
+| `Scripts` | `vendor.sh`, `build-release.sh`, `smoke-test.sh`. |
 
 ## License
 

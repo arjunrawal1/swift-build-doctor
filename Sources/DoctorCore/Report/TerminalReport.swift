@@ -1,0 +1,244 @@
+import Foundation
+
+/// Human-readable terminal report renderer following the locked section order and ANSI styling rules.
+public enum TerminalReport {
+    public struct Options: Sendable {
+        public var verbose: Bool
+        public var maxFindings: Int
+        public var includeAccepted: Bool
+        public var color: Bool
+        public var isCodingAgent: Bool
+
+        public init(
+            verbose: Bool = false,
+            maxFindings: Int = 3,
+            includeAccepted: Bool = false,
+            color: Bool = false,
+            isCodingAgent: Bool = TerminalReport.detectCodingAgent()
+        ) {
+            self.verbose = verbose
+            self.maxFindings = maxFindings
+            self.includeAccepted = includeAccepted
+            self.color = color
+            self.isCodingAgent = isCodingAgent
+        }
+    }
+
+    private struct Style {
+        let enabled: Bool
+
+        func bold(_ text: String) -> String { enabled ? "\u{001B}[1m\(text)\u{001B}[0m" : text }
+        func dim(_ text: String) -> String { enabled ? "\u{001B}[2m\(text)\u{001B}[0m" : text }
+        func red(_ text: String) -> String { enabled ? "\u{001B}[31m\(text)\u{001B}[0m" : text }
+        func yellow(_ text: String) -> String { enabled ? "\u{001B}[33m\(text)\u{001B}[0m" : text }
+        func green(_ text: String) -> String { enabled ? "\u{001B}[32m\(text)\u{001B}[0m" : text }
+        func cyan(_ text: String) -> String { enabled ? "\u{001B}[36m\(text)\u{001B}[0m" : text }
+
+        func scoreColor(_ label: ScoreLabel, text: String) -> String {
+            switch label {
+            case .good: return green(text)
+            case .fair: return yellow(text)
+            case .poor: return red(text)
+            }
+        }
+    }
+
+    public static func detectCodingAgent(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        let keys = ["CLAUDECODE", "CURSOR_AGENT", "CODEX_CI", "AIDER", "WINDSURF_AGENT"]
+        return keys.contains { key in
+            guard let val = environment[key] else { return false }
+            return !val.isEmpty && val != "0" && val.lowercased() != "false"
+        }
+    }
+
+    public static func render(_ report: AnalysisReport, options: Options = Options()) -> String {
+        let style = Style(enabled: options.color)
+        var lines = [String]()
+
+        // 1. Optional concise Agent guidance block when running inside a coding agent.
+        if options.isCodingAgent {
+            lines.append(style.dim("Agent guidance: fix highest-impact scored errors first; run `swift-doctor why <id>` for full evidence and `swift-doctor --json` for structured output."))
+            lines.append("")
+        }
+
+        // 2. Scan summary line.
+        let totalFiles = report.schemes.map(\.summary.uniqueSwiftFiles).max() ?? 0
+        let totalSwiftLines = report.schemes.map(\.summary.totals.swiftLines).max() ?? 0
+        let totalModules = report.schemes.map(\.summary.modules.count).max() ?? 0
+        let elapsedSec = Double(report.elapsedMilliseconds) / 1000.0
+        lines.append(
+            "\(style.green("✔")) Scanned \(formatCount(totalFiles)) Swift \(totalFiles == 1 ? "file" : "files") (\(formatCompactLines(totalSwiftLines)) lines, \(formatCount(totalModules)) \(totalModules == 1 ? "module" : "modules")) in \(String(format: "%.1fs", elapsedSec))"
+        )
+        lines.append("")
+
+        // 3. Per-scheme header, Score, pillar breakdown, and top-fix projection.
+        for (index, scheme) in report.schemes.enumerated() {
+            if index > 0 { lines.append("") }
+            lines.append(style.bold("Swift Doctor — \(report.projectName) (scheme \"\(scheme.scheme)\", \(scheme.configuration))"))
+
+            if let score = scheme.score {
+                let scoreText = "\(score.value) / 100 \(score.label.rawValue)"
+                lines.append("Score: \(style.scoreColor(score.label, text: style.bold(scoreText)))")
+
+                let pillarParts: [String] = Pillar.allCases.compactMap { pillar in
+                    guard let ps = score.pillars[pillar] else { return nil }
+                    guard ps.applicable, let val = ps.value else {
+                        return "\(pillar.rawValue) n/a"
+                    }
+                    if let basis = ps.basis {
+                        return "\(pillar.rawValue) \(val) (\(basis.rawValue))"
+                    }
+                    return "\(pillar.rawValue) \(val)"
+                }
+                if !pillarParts.isEmpty {
+                    lines.append("  \(pillarParts.joined(separator: " · "))")
+                }
+                if let projected = score.projected {
+                    let count = projected.after.count
+                    let label = count == 1 ? "Top fix" : "Top \(count) fixes"
+                    lines.append("  \(label) would bring the score to \(projected.value).")
+                }
+                if score.acceptedPoints > 0 {
+                    lines.append(style.dim("  Accepted findings hold \(String(format: "%.1f", score.acceptedPoints)) headline pts."))
+                }
+                for warning in score.warnings {
+                    lines.append("  \(style.yellow("Note:")) \(warning)")
+                }
+            } else if let reason = scheme.scoreOmittedReason {
+                lines.append("Score: \(style.dim("omitted (\(reason))"))")
+            }
+        }
+
+        lines.append("")
+
+        // 4. Issue count and per-pillar error/warning tally.
+        let visibleAll = options.includeAccepted
+            ? report.diagnostics
+            : report.diagnostics.filter { !$0.accepted }
+
+        if visibleAll.isEmpty {
+            lines.append(style.green("0 issues found."))
+        } else {
+            let total = report.summary.totalDiagnosticCount
+            let scored = report.summary.scoredCount
+            let notScored = report.summary.notScoredCount
+            let acceptedSuffix = report.summary.acceptedCount > 0 ? ", \(report.summary.acceptedCount) accepted" : ""
+            lines.append(style.bold("\(total) \(total == 1 ? "issue" : "issues") (\(scored) scored, \(notScored) not scored\(acceptedSuffix))"))
+
+            for pillar in Pillar.allCases {
+                guard let counts = report.summary.byCategory[pillar] else { continue }
+                var parts = [String]()
+                if counts.errors > 0 {
+                    parts.append("\(counts.errors) \(counts.errors == 1 ? "error" : "errors")")
+                }
+                if counts.warnings > 0 {
+                    parts.append("\(counts.warnings) \(counts.warnings == 1 ? "warning" : "warnings")")
+                }
+                if !parts.isEmpty {
+                    lines.append("\(pillar.rawValue): \(parts.joined(separator: ", "))")
+                }
+            }
+
+            // 5. Findings worst-first (top maxFindings by default; all with --verbose).
+            let displayed = options.verbose ? visibleAll : Array(visibleAll.prefix(options.maxFindings))
+            for item in displayed {
+                lines.append("")
+                let f = item.finding
+                let symbol = f.severity == .error ? style.red("✖") : style.yellow("⚠")
+                let acceptedTag = item.accepted ? style.dim(" [accepted]") : ""
+                let schemePrefix = report.schemes.count > 1 ? style.dim("[\(item.scheme)] ") : ""
+                lines.append("\(symbol) \(schemePrefix)\(style.bold(f.title))\(acceptedTag)")
+
+                // Metadata + score line.
+                var metaParts = [f.rule]
+                if let impact = f.scoreImpact {
+                    metaParts.append("-\(String(format: "%.1f", impact.headlinePoints)) headline pts")
+                    var saveParts = [String]()
+                    if let c = impact.coldSeconds, c > 0 {
+                        saveParts.append("\(String(format: "%.1f", c)) s cold")
+                    }
+                    if let inc = impact.incrementalSeconds, inc > 0 {
+                        saveParts.append("\(String(format: "%.1f", inc)) s incremental")
+                    }
+                    if !saveParts.isEmpty {
+                        metaParts.append("saves \(saveParts.joined(separator: ", "))")
+                    }
+                } else if let reason = f.notScoredReason {
+                    metaParts.append("not scored (\(reason))")
+                }
+                lines.append("  \(style.dim(metaParts.joined(separator: " · ")))")
+                lines.append("  \(f.message)")
+
+                if !f.locations.isEmpty {
+                    let locLimit = options.verbose ? 10 : 3
+                    for loc in f.locations.prefix(locLimit) {
+                        lines.append("  \(style.dim(loc))")
+                    }
+                    if f.locations.count > locLimit {
+                        lines.append("  \(style.dim("… and \(f.locations.count - locLimit) more"))")
+                    }
+                }
+                lines.append("  \(style.cyan("Fix:")) \(f.fix.summary)")
+                if options.verbose, !f.fix.steps.isEmpty {
+                    for (idx, step) in f.fix.steps.enumerated() {
+                        lines.append("    \(idx + 1). \(step)")
+                    }
+                }
+                if options.verbose {
+                    lines.append("  \(style.dim("ID: \(f.id)"))")
+                }
+            }
+
+            if !options.verbose && visibleAll.count > displayed.count {
+                let hidden = visibleAll.count - displayed.count
+                lines.append("")
+                lines.append(style.dim("… and \(hidden) more \(hidden == 1 ? "issue" : "issues") (pass --verbose to show all)."))
+            }
+        }
+
+        // 6. Skipped checks if incomplete.
+        if !report.skippedChecks.isEmpty {
+            lines.append("")
+            lines.append(style.dim("Skipped checks (\(report.skippedChecks.count)):"))
+            for skipped in report.skippedChecks {
+                lines.append(style.dim("  - \(skipped.rule): \(skipped.reason)"))
+            }
+        }
+
+        // 7. Separator + links & next commands.
+        lines.append("")
+        lines.append(style.dim("────────────────────────────────────────────────────────────"))
+        var nextCommands = [String]()
+        if !options.verbose && visibleAll.count > options.maxFindings {
+            nextCommands.append("swift-doctor --verbose")
+        }
+        if let first = visibleAll.first {
+            nextCommands.append("swift-doctor why \(first.finding.id)")
+        }
+        nextCommands.append("swift-doctor rules list")
+        nextCommands.append("swift-doctor --json")
+        lines.append(style.dim("Next: \(nextCommands.joined(separator: "  ·  "))"))
+
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func formatCount(_ value: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    private static func formatCompactLines(_ count: Int) -> String {
+        if count >= 1_000_000 {
+            return String(format: "%.1fM", Double(count) / 1_000_000.0)
+        }
+        if count >= 10_000 {
+            return "\(count / 1000)k"
+        }
+        if count >= 1_000 {
+            return String(format: "%.1fk", Double(count) / 1000.0)
+        }
+        return "\(count)"
+    }
+}

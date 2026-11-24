@@ -1,0 +1,442 @@
+import Foundation
+
+/// A diagnostic finding paired with its scheme and accepted/suppressed state.
+public struct AnnotatedFinding: Sendable, Equatable {
+    public let scheme: String
+    public let finding: Finding
+    public let accepted: Bool
+    public let acceptedReason: String?
+
+    public init(scheme: String, finding: Finding, accepted: Bool = false, acceptedReason: String? = nil) {
+        self.scheme = scheme
+        self.finding = finding
+        self.accepted = accepted
+        self.acceptedReason = acceptedReason
+    }
+}
+
+/// Complete analysis results for one analyzed scheme.
+public struct SchemeAnalysis: Sendable {
+    public let scheme: String
+    public let configuration: String
+    public let summary: ScopeSummary
+    public let buildBasis: BuildBasis
+    public let calibration: BuildCalibration
+    public let score: HealthScore?
+    public let scoreOmittedReason: String?
+    public let complete: Bool
+    public let skippedChecks: [SkippedCheck]
+    public let findings: [AnnotatedFinding]
+
+    public var activeFindings: [AnnotatedFinding] {
+        findings.filter { !$0.accepted }
+    }
+
+    public var acceptedFindings: [AnnotatedFinding] {
+        findings.filter(\.accepted)
+    }
+}
+
+/// Aggregate summary across all analyzed schemes.
+public struct ReportSummary: Sendable, Equatable {
+    public struct CategoryCounts: Sendable, Equatable {
+        public let errors: Int
+        public let warnings: Int
+
+        public init(errors: Int, warnings: Int) {
+            self.errors = errors
+            self.warnings = warnings
+        }
+    }
+
+    public let errorCount: Int
+    public let warningCount: Int
+    public let affectedFileCount: Int
+    public let totalDiagnosticCount: Int
+    public let scoredCount: Int
+    public let notScoredCount: Int
+    public let acceptedCount: Int
+    public let score: Int?
+    public let scoreLabel: ScoreLabel?
+    public let byCategory: [Pillar: CategoryCounts]
+
+    public init(
+        errorCount: Int,
+        warningCount: Int,
+        affectedFileCount: Int,
+        totalDiagnosticCount: Int,
+        scoredCount: Int,
+        notScoredCount: Int,
+        acceptedCount: Int,
+        score: Int?,
+        scoreLabel: ScoreLabel?,
+        byCategory: [Pillar: CategoryCounts]
+    ) {
+        self.errorCount = errorCount
+        self.warningCount = warningCount
+        self.affectedFileCount = affectedFileCount
+        self.totalDiagnosticCount = totalDiagnosticCount
+        self.scoredCount = scoredCount
+        self.notScoredCount = notScoredCount
+        self.acceptedCount = acceptedCount
+        self.score = score
+        self.scoreLabel = scoreLabel
+        self.byCategory = byCategory
+    }
+}
+
+/// Top-level result of running `AnalysisEngine` on a project directory.
+public struct AnalysisReport: Sendable {
+    public let directory: String
+    public let projectName: String
+    public let mode: String
+    public let schemes: [SchemeAnalysis]
+    public let diagnostics: [AnnotatedFinding]
+    public let summary: ReportSummary
+    public let complete: Bool
+    public let skippedChecks: [SkippedCheck]
+    public let elapsedMilliseconds: Int
+
+    public init(
+        directory: String,
+        projectName: String,
+        mode: String = "full",
+        schemes: [SchemeAnalysis],
+        diagnostics: [AnnotatedFinding],
+        summary: ReportSummary,
+        complete: Bool,
+        skippedChecks: [SkippedCheck],
+        elapsedMilliseconds: Int
+    ) {
+        self.directory = directory
+        self.projectName = projectName
+        self.mode = mode
+        self.schemes = schemes
+        self.diagnostics = diagnostics
+        self.summary = summary
+        self.complete = complete
+        self.skippedChecks = skippedChecks
+        self.elapsedMilliseconds = elapsedMilliseconds
+    }
+
+    /// Exit code according to the configured blocking level and optional `--warning-exit-code`.
+    public func exitCode(blocking: BlockingLevel, warningExitCode: Int? = nil) -> Int32 {
+        let active = diagnostics.filter { !$0.accepted }
+        let hasError = active.contains { $0.finding.severity == .error }
+        let hasWarning = active.contains { $0.finding.severity == .warn }
+
+        if hasError && blocking.blocks(.error) {
+            return 1
+        }
+        if hasWarning && blocking.blocks(.warn) {
+            return 1
+        }
+        if hasWarning, let code = warningExitCode {
+            return Int32(code)
+        }
+        return 0
+    }
+}
+
+/// Runs registered diagnostic rules across one or more schemes, applies `DoctorConfig`,
+/// computes local 0–100 health scores, and orders findings worst-first.
+public struct AnalysisEngine: Sendable {
+    public struct Options: Sendable {
+        public var categories: Set<Pillar>?
+        public var includeWarnings: Bool
+        public var basis: BuildBasis
+        public var calibration: BuildCalibration
+        public var online: Bool
+        public var mode: String
+        public var today: String
+        public var gitHistory: GitHistory?
+        public var elapsedMilliseconds: Int
+
+        public init(
+            categories: Set<Pillar>? = nil,
+            includeWarnings: Bool = true,
+            basis: BuildBasis = .static,
+            calibration: BuildCalibration = BuildCalibration(),
+            online: Bool = false,
+            mode: String = "full",
+            today: String = DoctorConfig.currentISODate(),
+            gitHistory: GitHistory? = nil,
+            elapsedMilliseconds: Int = 0
+        ) {
+            self.categories = categories
+            self.includeWarnings = includeWarnings
+            self.basis = basis
+            self.calibration = calibration
+            self.online = online
+            self.mode = mode
+            self.today = today
+            self.gitHistory = gitHistory
+            self.elapsedMilliseconds = elapsedMilliseconds
+        }
+    }
+
+    public let registry: RuleRegistry
+
+    public init(registry: RuleRegistry = .default) {
+        self.registry = registry
+    }
+
+    public func analyze(
+        model: BuildModel,
+        schemes: [String],
+        configuration: String,
+        config: DoctorConfig = .defaultConfig,
+        options: Options = Options()
+    ) throws -> AnalysisReport {
+        var schemeReports = [SchemeAnalysis]()
+        var allActiveDiagnostics = [AnnotatedFinding]()
+        var allSkipped = [SkippedCheck]()
+        var seenSkipped = Set<SkippedCheck>()
+
+        for schemeName in schemes {
+            let scope = try model.scope(scheme: schemeName, configuration: configuration)
+            let summary = ScopeSummary(model: model, scope: scope)
+            let analysis = analyzeScheme(
+                model: model,
+                summary: summary,
+                config: config,
+                options: options
+            )
+            schemeReports.append(analysis)
+            allActiveDiagnostics.append(contentsOf: analysis.findings)
+            for skipped in analysis.skippedChecks where seenSkipped.insert(skipped).inserted {
+                allSkipped.append(skipped)
+            }
+        }
+
+        let sortedDiagnostics = sortFindings(allActiveDiagnostics)
+        let active = sortedDiagnostics.filter { !$0.accepted }
+        let errorCount = active.filter { $0.finding.severity == .error }.count
+        let warningCount = active.filter { $0.finding.severity == .warn }.count
+        let scoredCount = active.filter { $0.finding.isScored }.count
+        let notScoredCount = active.count - scoredCount
+        let acceptedCount = sortedDiagnostics.count - active.count
+
+        let affectedFiles = Set(active.compactMap(\.finding.filePath))
+
+        var byCategory = [Pillar: ReportSummary.CategoryCounts]()
+        for pillar in Pillar.allCases {
+            let pillarFindings = active.filter { $0.finding.category == pillar }
+            if !pillarFindings.isEmpty {
+                byCategory[pillar] = ReportSummary.CategoryCounts(
+                    errors: pillarFindings.filter { $0.finding.severity == .error }.count,
+                    warnings: pillarFindings.filter { $0.finding.severity == .warn }.count
+                )
+            }
+        }
+
+        // Aggregate headline score across schemes = worst scheme score (nil if any scheme omitted its score).
+        let aggregateScore: Int?
+        let aggregateLabel: ScoreLabel?
+        if !schemeReports.isEmpty && schemeReports.allSatisfy({ $0.score != nil }) {
+            let worst = schemeReports.compactMap(\.score?.value).min()!
+            aggregateScore = worst
+            aggregateLabel = ScoreLabel.from(score: worst)
+        } else {
+            aggregateScore = nil
+            aggregateLabel = nil
+        }
+
+        let reportSummary = ReportSummary(
+            errorCount: errorCount,
+            warningCount: warningCount,
+            affectedFileCount: affectedFiles.count,
+            totalDiagnosticCount: active.count,
+            scoredCount: scoredCount,
+            notScoredCount: notScoredCount,
+            acceptedCount: acceptedCount,
+            score: aggregateScore,
+            scoreLabel: aggregateLabel,
+            byCategory: byCategory
+        )
+
+        let complete = schemeReports.allSatisfy(\.complete)
+        let projectName = URL(fileURLWithPath: model.root).lastPathComponent
+
+        return AnalysisReport(
+            directory: model.root,
+            projectName: projectName,
+            mode: options.mode,
+            schemes: schemeReports,
+            diagnostics: sortedDiagnostics,
+            summary: reportSummary,
+            complete: complete,
+            skippedChecks: allSkipped,
+            elapsedMilliseconds: options.elapsedMilliseconds
+        )
+    }
+
+    private func analyzeScheme(
+        model: BuildModel,
+        summary: ScopeSummary,
+        config: DoctorConfig,
+        options: Options
+    ) -> SchemeAnalysis {
+        let context = RuleContext(
+            model: model,
+            summary: summary,
+            config: config,
+            calibration: options.calibration,
+            gitHistory: options.gitHistory,
+            online: options.online
+        )
+
+        var rawFindings = [Finding]()
+        var skippedChecks = [SkippedCheck]()
+        var activePillarsSet = Set<Pillar>()
+
+        let selectedRules = registry.rules.filter { rule in
+            if let filter = options.categories, !filter.contains(rule.metadata.category) {
+                return false
+            }
+            return true
+        }
+
+        for rule in selectedRules {
+            let setting = config.effectiveSetting(for: rule.metadata, registry: registry)
+            guard let effectiveSeverity = setting.severity else {
+                continue
+            }
+            activePillarsSet.insert(rule.metadata.category)
+
+            let output = rule.run(context: context)
+            if let reason = output.skippedReason {
+                skippedChecks.append(SkippedCheck(rule: rule.metadata.id, reason: reason))
+            }
+
+            let ruleOverridden = isSeverityOverridden(for: rule.metadata, config: config)
+            for var finding in output.findings {
+                // Respect explicit config severity overrides (e.g., promoting warn -> error or vice versa).
+                if ruleOverridden {
+                    finding.severity = effectiveSeverity
+                }
+                if config.isIgnoredByScope(finding: finding, projectRoot: model.root, registry: registry) {
+                    continue
+                }
+                rawFindings.append(finding)
+            }
+        }
+
+        // Identify accepted findings (non-expired entries in ignore.findings).
+        var acceptedIDs = Set<String>()
+        var acceptedReasons = [String: String]()
+        for finding in rawFindings {
+            if let entry = config.acceptedEntry(for: finding, today: options.today) {
+                acceptedIDs.insert(finding.id)
+                if let reason = entry.reason {
+                    acceptedReasons[finding.id] = reason
+                }
+            }
+        }
+
+        // Determine if score should be omitted (partial run or missing remote checkouts in static mode).
+        let isPartialRun = options.categories != nil || !options.includeWarnings || options.mode != "full"
+        let missingThirdParty = summary.missingPackages
+        let missingCheckouts = !missingThirdParty.isEmpty
+
+        let scoreOmittedReason: String?
+        if isPartialRun {
+            if options.categories != nil {
+                scoreOmittedReason = "score omitted for --category filtered run"
+            } else if !options.includeWarnings {
+                scoreOmittedReason = "score omitted when --no-warnings is active"
+            } else {
+                scoreOmittedReason = "score omitted for partial (\(options.mode)) run"
+            }
+        } else if options.basis == .static && missingCheckouts {
+            let names = missingThirdParty.sorted().prefix(5).joined(separator: ", ")
+            scoreOmittedReason = "score omitted because \(missingThirdParty.count) remote package checkouts are missing (\(names)); pass --checkouts or --fetch"
+        } else {
+            scoreOmittedReason = nil
+        }
+
+        // Always compute score impacts (even on partial runs, we only suppress the headline score,
+        // or attach impacts so worst-first sorting stays consistent).
+        let activePillars = Pillar.allCases.filter { activePillarsSet.contains($0) }
+        let scorerInput = HealthScorer.Input(
+            activePillars: activePillars.isEmpty ? registry.registeredPillars : activePillars,
+            basis: options.basis,
+            calibration: options.calibration,
+            productionSwiftFiles: summary.productionSwiftFiles,
+            acceptedFindingIDs: acceptedIDs
+        )
+        let scored = HealthScorer.score(findings: rawFindings, input: scorerInput)
+
+        // Filter out warnings from reported output if `--no-warnings` is active.
+        let filteredFindings = scored.findings.filter { finding in
+            if !options.includeWarnings && finding.severity == .warn {
+                return false
+            }
+            return true
+        }
+
+        let annotated = sortFindings(filteredFindings.map { finding in
+            AnnotatedFinding(
+                scheme: summary.scope.scheme.name,
+                finding: finding,
+                accepted: acceptedIDs.contains(finding.id),
+                acceptedReason: acceptedReasons[finding.id]
+            )
+        })
+
+        let complete = skippedChecks.isEmpty && !missingCheckouts
+        return SchemeAnalysis(
+            scheme: summary.scope.scheme.name,
+            configuration: summary.scope.configuration,
+            summary: summary,
+            buildBasis: options.basis,
+            calibration: options.calibration,
+            score: scoreOmittedReason == nil ? scored.score : nil,
+            scoreOmittedReason: scoreOmittedReason,
+            complete: complete,
+            skippedChecks: skippedChecks,
+            findings: annotated
+        )
+    }
+
+    private func isSeverityOverridden(for metadata: RuleMetadata, config: DoctorConfig) -> Bool {
+        let shortName = metadata.id.split(separator: "/", maxSplits: 1).last.map(String.init) ?? metadata.id
+        if config.rules.keys.contains(where: { $0 == metadata.id || $0 == shortName || registry.resolveRuleID($0) == metadata.id }) {
+            return true
+        }
+        if config.categories[metadata.category] != nil {
+            return true
+        }
+        return false
+    }
+
+    /// Deterministic worst-first ordering:
+    /// 1. Scored findings before unscored findings
+    /// 2. Higher headline point impact first
+    /// 3. Errors before warnings
+    /// 4. Higher cold workShare first (for unscored Build hotspots)
+    /// 5. Stable tie-break on rule ID, scheme, finding ID
+    private func sortFindings(_ items: [AnnotatedFinding]) -> [AnnotatedFinding] {
+        items.sorted { lhs, rhs in
+            let lScored = lhs.finding.isScored
+            let rScored = rhs.finding.isScored
+            if lScored != rScored { return lScored }
+
+            let lPts = lhs.finding.scoreImpact?.headlinePoints ?? 0
+            let rPts = rhs.finding.scoreImpact?.headlinePoints ?? 0
+            if lPts != rPts { return lPts > rPts }
+
+            if lhs.finding.severity != rhs.finding.severity {
+                return lhs.finding.severity < rhs.finding.severity
+            }
+
+            let lShare = lhs.finding.cost?.cold?.workShare ?? 0
+            let rShare = rhs.finding.cost?.cold?.workShare ?? 0
+            if lShare != rShare { return lShare > rShare }
+
+            if lhs.finding.rule != rhs.finding.rule { return lhs.finding.rule < rhs.finding.rule }
+            if lhs.scheme != rhs.scheme { return lhs.scheme < rhs.scheme }
+            return lhs.finding.id < rhs.finding.id
+        }
+    }
+}
