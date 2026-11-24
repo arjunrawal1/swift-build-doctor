@@ -17,6 +17,9 @@ public struct DuplicateCompilationRule: Rule {
         explanation: "Adding the same source file to multiple Xcode targets (for example an app target and an app extension) compiles and type-checks it separately for every target on every build, and risks subtle behavior divergence when target macros differ."
     )
 
+    /// Skip trivial duplicate groups (such as tiny 1-3 line extension entry points) that add negligible work.
+    public static let minExtraSwiftLines = 20
+
     public init() {}
 
     public func run(context: RuleContext) -> RuleOutput {
@@ -50,9 +53,10 @@ public struct DuplicateCompilationRule: Rule {
             return lhs.key.lexicographicallyPrecedes(rhs.key)
         }
 
-        let findings: [Finding] = sortedGroups.map { targets, files in
+        let findings: [Finding] = sortedGroups.compactMap { targets, files in
             let sortedFiles = files.sorted { $0.path < $1.path }
             let extraLines = sortedFiles.reduce(0) { $0 + $1.lines * (targets.count - 1) }
+            guard extraLines >= Self.minExtraSwiftLines else { return nil }
             let extraShare = Double(extraLines) / Double(totalLines)
             let relPaths = sortedFiles.map { relativePath($0.path, root: context.model.root) }
             let targetList = targets.joined(separator: ", ")
@@ -66,17 +70,19 @@ public struct DuplicateCompilationRule: Rule {
                 ("sampleFiles", .strings(Array(relPaths.prefix(10)))),
             ])
 
-            let wall: WallClockRange? = context.calibration.coldSeconds.map { cold in
-                WallClockRange(low: extraShare * cold * 0.4, high: extraShare * cold * 0.9)
-            }
+            let (coldCost, coldTaskSeconds) = BuildCostCalibration.coldCost(
+                share: extraShare,
+                context: context,
+                staticBasis: "duplicate-swift-lines",
+                note: "Extra compilation copies across \(targets.count) targets"
+            )
 
-            let scoringInput: FindingScoringInput? = extraLines > 0
-                ? FindingScoringInput(
-                    coldWorkShare: extraShare,
-                    position: .parallel,
-                    confidenceFactor: Confidence.high.scoreFactor
-                )
-                : nil
+            let scoringInput = FindingScoringInput(
+                coldWorkShare: extraShare,
+                coldSeconds: coldTaskSeconds,
+                position: .parallel,
+                confidenceFactor: Confidence.high.scoreFactor
+            )
 
             return Finding(
                 id: "\(metadata.id)::\(slug)",
@@ -92,11 +98,10 @@ public struct DuplicateCompilationRule: Rule {
                 confidence: .high,
                 evidence: evidence,
                 cost: FindingCost(
-                    cold: ColdCost(workShare: extraShare, wallSeconds: wall, basis: "duplicate-swift-lines", note: "Extra compilation copies across \(targets.count) targets"),
+                    cold: coldCost,
                     incremental: IncrementalCost(note: "Editing any shared file recompiles it \(targets.count) times")
                 ),
                 scoringInput: scoringInput,
-                notScoredReason: extraLines > 0 ? nil : "duplicated files have no Swift line count to estimate share",
                 fix: FindingFix(
                     kind: "move-files-to-package",
                     summary: "Move the \(sortedFiles.count) duplicated \(sortedFiles.count == 1 ? "file" : "files") into a shared local Swift package target.",
@@ -107,7 +112,8 @@ public struct DuplicateCompilationRule: Rule {
                     ]
                 ),
                 docs: metadata.docs,
-                locations: Array(relPaths.prefix(20))
+                locations: Array(relPaths.prefix(20)),
+                totalLocationCount: relPaths.count
             )
         }
 

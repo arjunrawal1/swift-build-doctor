@@ -1,0 +1,27 @@
+2026-12-03T10:00:00.000Z Command line invocation:
+2026-12-03T10:00:00.010Z     /Applications/Xcode_26.2.app/Contents/Developer/usr/bin/xcodebuild -project Harbor.xcodeproj -scheme Harbor -configuration Debug -showBuildTimingSummary OTHER_SWIFT_FLAGS="$(inherited) -Xfrontend -warn-long-function-bodies=300 -Xfrontend -warn-long-expression-type-checking=300" clean build
+2026-12-03T10:00:01.000Z Resolve Package Graph
+2026-12-03T10:00:14.500Z Fetching from https://github.com/airbnb/lottie-ios
+2026-12-03T10:00:29.000Z Resolved source packages:
+2026-12-03T10:00:29.010Z   Lottie: https://github.com/airbnb/lottie-ios @ 4.5.0
+2026-12-03T10:00:29.500Z ComputeTargetDependencyGraph
+2026-12-03T10:00:32.000Z CreateBuildDescription
+2026-12-03T10:00:36.000Z warning: Run script build phase 'Lint' will be run during every build because it does not specify any outputs. To address this warning, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase. (in target 'Harbor' from project 'Harbor')
+2026-12-03T10:00:36.200Z SwiftCompile normal arm64 Compiling\ AppView.swift /tmp/Harbor/App/AppView.swift (in target 'Harbor' from project 'Harbor')
+2026-12-03T10:00:42.500Z /tmp/Harbor/App/AppView.swift:48:14: warning: instance method 'body' took 842ms to type-check (limit: 300ms)
+2026-12-03T10:00:44.100Z /tmp/Harbor/App/AppView.swift:92:21: warning: expression took 615ms to type-check (limit: 300ms)
+2026-12-03T10:00:45.000Z /tmp/Harbor/App/AppView.swift:120:9: warning: expression took 180ms to type-check (limit: 300ms)
+2026-12-03T10:00:50.000Z SwiftCompile normal arm64 Compiling\ SyncQueue.swift /tmp/Harbor/Background\ Queue/SyncQueue.swift (in target 'Harbor' from project 'Harbor')
+2026-12-03T10:00:53.400Z /tmp/Harbor/Background\ Queue/SyncQueue.swift:17:10: warning: function 'drainBatch(_:)' took 520ms to type-check (limit: 300ms)
+2026-12-03T10:01:20.000Z PhaseScriptExecution Lint /tmp/DerivedData/Harbor/Build/Intermediates.noindex/Harbor.build/Debug/Harbor.build/Script-001.sh (in target 'Harbor' from project 'Harbor')
+2026-12-03T10:01:30.000Z PhaseScriptExecution Lint /tmp/DerivedData/Harbor/Build/Intermediates.noindex/Harbor.build/Debug/HarborWidget.build/Script-002.sh (in target 'HarborWidget' from project 'Harbor')
+2026-12-03T10:01:50.000Z Ld /tmp/DerivedData/Harbor/Build/Products/Debug/Harbor.app/Harbor normal (in target 'Harbor' from project 'Harbor')
+2026-12-03T10:01:59.000Z Build Timing Summary
+2026-12-03T10:01:59.010Z
+2026-12-03T10:01:59.020Z SwiftCompile (42 tasks) | 280.500 seconds
+2026-12-03T10:01:59.030Z PhaseScriptExecution (2 tasks) | 18.400 seconds
+2026-12-03T10:01:59.040Z CompileC (8 tasks) | 12.000 seconds
+2026-12-03T10:01:59.050Z Ld (2 tasks) | 6.200 seconds
+2026-12-03T10:01:59.060Z CodeSign (2 tasks) | 4.900 seconds
+2026-12-03T10:01:59.070Z
+2026-12-03T10:02:00.000Z ** BUILD SUCCEEDED **

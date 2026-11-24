@@ -122,6 +122,26 @@ enum FirstPartyGraphHelper {
         return (deepest, heaviest)
     }
 
+    /// Returns `true` when `moduleName` already participates in an `*Interface` / `*Impl`
+    /// split in the project graph (e.g. a companion `<Name>Impl` or `<Name>Implementation`
+    /// target already exists, or `<Name>` itself ends in `Impl`/`Implementation`).
+    static func hasCompanionImpl(moduleName: String, in allModuleNames: Set<String>) -> Bool {
+        if moduleName.hasSuffix("Impl") || moduleName.hasSuffix("Implementation") {
+            return true
+        }
+        let stem: String
+        if moduleName.hasSuffix("Interface") {
+            stem = String(moduleName.dropLast("Interface".count))
+        } else if moduleName.hasSuffix("Interfaces") {
+            stem = String(moduleName.dropLast("Interfaces".count))
+        } else {
+            stem = moduleName
+        }
+        guard !stem.isEmpty else { return false }
+        return allModuleNames.contains("\(stem)Impl")
+            || allModuleNames.contains("\(stem)Implementation")
+    }
+
     private static func lexLess(_ lhs: [ModuleID], _ rhs: [ModuleID]) -> Bool {
         if rhs.isEmpty { return !lhs.isEmpty }
         for (a, b) in zip(lhs, rhs) {

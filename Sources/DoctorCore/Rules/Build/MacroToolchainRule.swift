@@ -45,9 +45,12 @@ public struct MacroToolchainRule: Rule {
         let sortedPullers = pullingPackages.sorted()
 
         let syntaxPkg = context.summary.packages.first { $0.identity.lowercased() == "swift-syntax" }
-        let wall: WallClockRange? = context.calibration.coldSeconds.map { cold in
-            WallClockRange(low: share * cold * 0.35, high: share * cold * 0.8)
-        }
+        let (coldCost, coldTaskSeconds) = BuildCostCalibration.coldCost(
+            share: share,
+            context: context,
+            staticBasis: "swift-line-share",
+            note: "Host-side macro toolchain compilation"
+        )
 
         let evidence: JSONValue = .object([
             ("swiftSyntaxVersion", .optional(syntaxPkg?.version)),
@@ -76,11 +79,12 @@ public struct MacroToolchainRule: Rule {
             confidence: .medium,
             evidence: evidence,
             cost: FindingCost(
-                cold: ColdCost(workShare: share, wallSeconds: wall, basis: "swift-line-share", note: "Host-side macro toolchain compilation"),
+                cold: coldCost,
                 incremental: IncrementalCost(note: "Built once per clean build or toolchain change")
             ),
             scoringInput: FindingScoringInput(
                 coldWorkShare: share,
+                coldSeconds: coldTaskSeconds,
                 position: .parallel,
                 confidenceFactor: Confidence.medium.scoreFactor
             ),

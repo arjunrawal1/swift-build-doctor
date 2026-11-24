@@ -49,7 +49,12 @@ public struct ThirdPartySourceRule: Rule {
             if let prebuilt {
                 guard share >= minShare else { continue }
                 let percent = share * 100.0
-                let coldCost = makeColdCost(share: share, coldSeconds: context.calibration.coldSeconds, note: "Replaced by prebuilt \(prebuilt.distributionName)")
+                let (coldCost, coldTaskSeconds) = BuildCostCalibration.coldCost(
+                    share: share,
+                    context: context,
+                    staticBasis: "swift-line-share",
+                    note: "Replaced by prebuilt \(prebuilt.distributionName)"
+                )
                 let evidence: JSONValue = .object([
                     ("package", .string(pkg.identity)),
                     ("version", .optional(pkg.version)),
@@ -78,6 +83,7 @@ public struct ThirdPartySourceRule: Rule {
                     cost: FindingCost(cold: coldCost, incremental: IncrementalCost(note: "Minimal incremental cost once built; dominates clean builds and CI")),
                     scoringInput: FindingScoringInput(
                         coldWorkShare: share,
+                        coldSeconds: coldTaskSeconds,
                         position: .parallel,
                         confidenceFactor: Confidence.high.scoreFactor
                     ),
@@ -87,7 +93,12 @@ public struct ThirdPartySourceRule: Rule {
                 ))
             } else if share >= max(0.03, minShare) {
                 let percent = share * 100.0
-                let coldCost = makeColdCost(share: share, coldSeconds: context.calibration.coldSeconds, note: "No official prebuilt XCFramework is listed in the offline registry")
+                let (coldCost, _) = BuildCostCalibration.coldCost(
+                    share: share,
+                    context: context,
+                    staticBasis: "swift-line-share",
+                    note: "No official prebuilt XCFramework is listed in the offline registry"
+                )
                 let evidence: JSONValue = .object([
                     ("package", .string(pkg.identity)),
                     ("version", .optional(pkg.version)),
@@ -136,7 +147,12 @@ public struct ThirdPartySourceRule: Rule {
             if groupedShare >= minShare {
                 let names = smallNoBinary.map(\.identity)
                 let percent = groupedShare * 100.0
-                let coldCost = makeColdCost(share: groupedShare, coldSeconds: context.calibration.coldSeconds, note: "Combined share of smaller third-party source packages")
+                let (coldCost, _) = BuildCostCalibration.coldCost(
+                    share: groupedShare,
+                    context: context,
+                    staticBasis: "swift-line-share",
+                    note: "Combined share of smaller third-party source packages"
+                )
                 let evidence: JSONValue = .object([
                     ("packages", .strings(names)),
                     ("packageCount", .integer(names.count)),
@@ -173,16 +189,6 @@ public struct ThirdPartySourceRule: Rule {
         }
 
         return RuleOutput(findings: findings)
-    }
-
-    private func makeColdCost(share: Double, coldSeconds: Double?, note: String) -> ColdCost {
-        let wall: WallClockRange?
-        if let cold = coldSeconds, cold > 0 {
-            wall = WallClockRange(low: share * cold * 0.4, high: share * cold * 0.85)
-        } else {
-            wall = nil
-        }
-        return ColdCost(workShare: share, wallSeconds: wall, basis: "swift-line-share", note: note)
     }
 
     private static func relativePath(_ path: String, root: String) -> String {

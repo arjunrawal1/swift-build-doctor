@@ -39,6 +39,8 @@ public struct RuleRegistry: Sendable {
         OversizedModuleRule(),
         RebuildFanoutRule(),
         DependencyChainRule(),
+        SlowTypeCheckRule(),
+        FixedOverheadRule(),
     ])
 
     /// Resolves a qualified (`build/third-party-source`) or unambiguous short (`third-party-source`) rule ID.

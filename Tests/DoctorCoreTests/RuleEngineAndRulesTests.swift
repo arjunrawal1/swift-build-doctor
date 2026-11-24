@@ -53,12 +53,14 @@ import TestSupport
 
     // MARK: - RuleRegistry
 
-    @Test func registryRegistersAllNineBuildRulesAndResolvesShortIDs() {
+    @Test func registryRegistersAllElevenBuildRulesAndResolvesShortIDs() {
         let registry = RuleRegistry.default
-        #expect(registry.rules.count == 9)
+        #expect(registry.rules.count == 11)
         #expect(registry.registeredPillars == [.build])
         #expect(registry.resolveRuleID("third-party-source") == "build/third-party-source")
         #expect(registry.resolveRuleID("build/always-run-script") == "build/always-run-script")
+        #expect(registry.resolveRuleID("slow-type-check") == "build/slow-type-check")
+        #expect(registry.resolveRuleID("fixed-overhead") == "build/fixed-overhead")
         #expect(registry.resolveRuleID("nonexistent") == nil)
 
         let spmRules = registry.filtered(category: .build, tag: "spm")

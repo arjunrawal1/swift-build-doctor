@@ -17,6 +17,7 @@ struct AnalyzeCommand: ParsableCommand {
         Examples:
           swift-doctor
           swift-doctor ./MyApp --scheme App --verbose
+          swift-doctor ./MyApp --scheme App --build-log ci-build.log --json
           swift-doctor ./MyApp --scheme App --json --json-out report.json
           swift-doctor ./MyApp --score
           swift-doctor ./MyApp --blocking warning --no-color
@@ -37,6 +38,12 @@ struct AnalyzeCommand: ParsableCommand {
 
     @Option(name: .long, help: ArgumentHelp("Directory containing SwiftPM checkouts (e.g. SourcePackages/checkouts).", valueName: "dir"))
     var checkouts: String?
+
+    @Option(name: [.customLong("build-log"), .customLong("log")], help: ArgumentHelp("Path to a plain-text xcodebuild log (local or CI) to calibrate Build timings and enable log rules.", valueName: "file"))
+    var buildLog: String?
+
+    @Option(name: .long, help: ArgumentHelp("Optional incremental xcodebuild text log to pair with --build-log for a measured Build score.", valueName: "file"))
+    var incrementalLog: String?
 
     @Flag(name: .long, help: "Download packages pinned in Package.resolved into --checkouts or the cache.")
     var fetch = false
@@ -125,11 +132,36 @@ struct AnalyzeCommand: ParsableCommand {
                 effectiveProject = explicitProject
             }
 
-            // Validate basis requirement (M2 only provides static basis).
+            // Parse optional xcodebuild text logs to upgrade Build basis from static -> log / measured.
+            let parsedBuildLog: XcodeBuildLog? = try buildLog.map {
+                try XcodeBuildLogParser.parse(fileAt: Paths.absolute($0))
+            }
+            let parsedIncrementalLog: XcodeBuildLog? = try incrementalLog.map {
+                try XcodeBuildLogParser.parse(fileAt: Paths.absolute($0))
+            }
+
+            let actualBasis: BuildBasis
+            if parsedBuildLog != nil && (parsedIncrementalLog != nil || incrementalSeconds != nil) {
+                actualBasis = .measured
+            } else if parsedBuildLog != nil {
+                actualBasis = .log
+            } else {
+                actualBasis = .static
+            }
+
+            // Validate basis requirement against available measurements.
             let requiredBasis = basis ?? config.basis
-            let actualBasis: BuildBasis = .static
             if let requiredBasis, requiredBasis != actualBasis {
-                throw DoctorError("Requested basis '\(requiredBasis.rawValue)' is unavailable in static mode (only '\(actualBasis.rawValue)' is available without a build log or --measure).")
+                let rank: (BuildBasis) -> Int = { b in
+                    switch b {
+                    case .static: return 0
+                    case .log: return 1
+                    case .measured: return 2
+                    }
+                }
+                if rank(actualBasis) < rank(requiredBasis) {
+                    throw DoctorError("Requested basis '\(requiredBasis.rawValue)' is unavailable (resolved '\(actualBasis.rawValue)'). Pass --build-log <file> for 'log', or --build-log <file> with --incremental-seconds/--incremental-log (or `swift-doctor measure`) for 'measured'.")
+                }
             }
 
             // Parse optional --category filters.
@@ -169,10 +201,19 @@ struct AnalyzeCommand: ParsableCommand {
             let chosenSchemes = try resolveSchemes(model: model, config: config, emitJSON: emitJSON)
 
             let gitHistory = GitHistory.load(root: model.root)
-            let calibration = BuildCalibration(
-                coldSeconds: coldSeconds,
-                incrementalSeconds: incrementalSeconds
-            )
+            let calibration: BuildCalibration
+            if let parsedBuildLog {
+                calibration = parsedBuildLog.calibration(
+                    incrementalLog: parsedIncrementalLog,
+                    coldSecondsOverride: coldSeconds,
+                    incrementalSecondsOverride: incrementalSeconds
+                )
+            } else {
+                calibration = BuildCalibration(
+                    coldSeconds: coldSeconds,
+                    incrementalSeconds: incrementalSeconds
+                )
+            }
 
             let elapsedBeforeEngine = Int(Date().timeIntervalSince(startTime) * 1000.0)
             let engine = AnalysisEngine(registry: .default)
@@ -186,6 +227,8 @@ struct AnalyzeCommand: ParsableCommand {
                     includeWarnings: effectiveWarnings,
                     basis: actualBasis,
                     calibration: calibration,
+                    buildLog: parsedBuildLog,
+                    incrementalLog: parsedIncrementalLog,
                     online: online,
                     mode: "full",
                     gitHistory: gitHistory,

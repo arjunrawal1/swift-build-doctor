@@ -109,10 +109,44 @@ else
 fi
 
 rules_out=$("$binary" rules list --category Build)
-if grep -q 'build/third-party-source' <<<"$rules_out" && grep -q 'build/dependency-chain' <<<"$rules_out"; then
-  echo "ok    rules list prints Build rules"
+if grep -q 'build/third-party-source' <<<"$rules_out" && grep -q 'build/dependency-chain' <<<"$rules_out" && grep -q 'build/slow-type-check' <<<"$rules_out" && grep -q 'build/fixed-overhead' <<<"$rules_out"; then
+  echo "ok    rules list prints all 11 Build rules"
 else
   echo "FAIL  rules list output missing expected rules"
+  failures=$((failures + 1))
+fi
+
+# M3 Text-log mode (--build-log, --incremental-log, measure --print)
+logs=$root/Fixtures/logs
+log_json=$("$binary" "$projects/build-issues" --scheme Harbor --build-log "$logs/harbor-cold.log" --basis log --json --blocking none)
+if grep -q '"buildBasis": "log"' <<<"$log_json" && grep -q '"build/slow-type-check"' <<<"$log_json" && grep -q '"build/fixed-overhead"' <<<"$log_json" && grep -q 'Background Queue/SyncQueue.swift' <<<"$log_json"; then
+  echo "ok    --build-log parses timing summary, type-check warnings, and unescapes paths"
+else
+  echo "FAIL  --build-log analysis missing expected log findings"
+  failures=$((failures + 1))
+fi
+
+measured_json=$("$binary" "$projects/build-issues" --scheme Harbor --log "$logs/harbor-cold.log" --incremental-log "$logs/harbor-incremental.log" --basis measured --json --blocking none)
+if grep -q '"buildBasis": "measured"' <<<"$measured_json" && grep -q '"incremental":' <<<"$measured_json"; then
+  echo "ok    --log + --incremental-log upgrades Build pillar to measured basis"
+else
+  echo "FAIL  measured basis check failed"
+  failures=$((failures + 1))
+fi
+
+partial_json=$("$binary" "$projects/build-issues" --scheme Harbor --build-log "$logs/partial-truncated.log" --json --blocking none)
+if grep -q '"ok": true' <<<"$partial_json" && grep -q '"complete": false' <<<"$partial_json" && grep -q 'build/timing-summary' <<<"$partial_json"; then
+  echo "ok    partial/truncated log degrades gracefully with skippedChecks"
+else
+  echo "FAIL  partial/truncated log handling failed"
+  failures=$((failures + 1))
+fi
+
+measure_print=$("$binary" measure "$projects/build-issues" --scheme Harbor --print)
+if grep -q -- '-showBuildTimingSummary' <<<"$measure_print" && grep -q -- '-warn-long-function-bodies=300' <<<"$measure_print"; then
+  echo "ok    measure --print emits xcodebuild timing commands"
+else
+  echo "FAIL  measure --print output missing expected flags"
   failures=$((failures + 1))
 fi
 

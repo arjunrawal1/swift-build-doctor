@@ -108,17 +108,25 @@ public struct CIWorkflowInfo: Sendable, Equatable {
     public var xcodebuildFlags: Set<String>
     public var commandLineSettings: [String: String]
     public var xcodeVersions: [String]
+    /// Workflow file paths where each `KEY=VALUE` build setting was observed.
+    public var settingFiles: [String: [String]]
+    /// Workflow file paths where each `xcodebuild` flag was observed.
+    public var flagFiles: [String: [String]]
 
     public init(
         files: [String] = [],
         xcodebuildFlags: Set<String> = [],
         commandLineSettings: [String: String] = [:],
-        xcodeVersions: [String] = []
+        xcodeVersions: [String] = [],
+        settingFiles: [String: [String]] = [:],
+        flagFiles: [String: [String]] = [:]
     ) {
         self.files = files
         self.xcodebuildFlags = xcodebuildFlags
         self.commandLineSettings = commandLineSettings
         self.xcodeVersions = xcodeVersions
+        self.settingFiles = settingFiles
+        self.flagFiles = flagFiles
     }
 }
 

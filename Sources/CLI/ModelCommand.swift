@@ -15,6 +15,9 @@ struct ModelCommand: ParsableCommand {
     @Option(help: "What to list.")
     var list: ModelListing.Kind = .modules
 
+    @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+    var color: Bool?
+
     func run() throws {
         try reportingErrors(format: input.format) {
             let (model, summary) = try input.load()

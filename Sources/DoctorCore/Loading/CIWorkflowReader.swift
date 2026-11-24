@@ -23,20 +23,29 @@ enum CIWorkflowReader {
         var info = CIWorkflowInfo(files: filenames.map { ".github/workflows/\($0)" })
         var versions = Set<String>()
         for filename in filenames {
+            let relPath = ".github/workflows/\(filename)"
             guard let text = try? String(contentsOfFile: "\(directory)/\(filename)", encoding: .utf8) else { continue }
-            parse(text: text, into: &info, versions: &versions)
+            parse(text: text, relativePath: relPath, into: &info, versions: &versions)
         }
         info.xcodeVersions = versions.sorted()
         return info
     }
 
-    static func parse(text: String, into info: inout CIWorkflowInfo, versions: inout Set<String>) {
+    static func parse(text: String, relativePath: String? = nil, into info: inout CIWorkflowInfo, versions: inout Set<String>) {
         // Collapse backslash line continuations so multi-line xcodebuild invocations parse cleanly.
         let joined = text.replacingOccurrences(of: "\\\r\n", with: " ")
             .replacingOccurrences(of: "\\\n", with: " ")
 
         for flag in knownFlags where joined.contains(flag) {
             info.xcodebuildFlags.insert(flag)
+            if let relativePath {
+                var list = info.flagFiles[flag] ?? []
+                if !list.contains(relativePath) {
+                    list.append(relativePath)
+                    list.sort()
+                    info.flagFiles[flag] = list
+                }
+            }
         }
 
         // Extract KEY=VALUE build setting overrides on lines mentioning xcodebuild.
@@ -52,6 +61,14 @@ enum CIWorkflowReader {
                           key.allSatisfy({ ($0 >= "A" && $0 <= "Z") || ($0 >= "0" && $0 <= "9") || $0 == "_" }),
                           key.first?.isLetter == true else { continue }
                     info.commandLineSettings[key] = value
+                    if let relativePath {
+                        var list = info.settingFiles[key] ?? []
+                        if !list.contains(relativePath) {
+                            list.append(relativePath)
+                            list.sort()
+                            info.settingFiles[key] = list
+                        }
+                    }
                 }
             }
             // Look for Xcode version paths such as Xcode_26.2.app or Xcode_27.app.

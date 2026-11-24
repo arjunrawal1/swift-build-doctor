@@ -69,6 +69,7 @@ public struct OversizedModuleRule: Rule {
 
         let chains = FirstPartyGraphHelper.criticalChains(model: context.model, summary: context.summary)
         let heaviestSet = Set(chains.heaviest?.modules ?? [])
+        let allModuleNames = Set(context.model.modules.keys.map(\.name))
         let schemeTotalLines = max(context.summary.totals.swiftLines, 1)
 
         var findings = [Finding]()
@@ -82,8 +83,12 @@ public struct OversizedModuleRule: Rule {
                     && context.summary.scope.applies($0.platforms, to: entry.module.id)
             }.count
             let onHeaviest = heaviestSet.contains(entry.module.id)
+            let alreadySplit = FirstPartyGraphHelper.hasCompanionImpl(moduleName: entry.module.id.name, in: allModuleNames)
 
             let chainNote = onHeaviest ? " Sits on the heaviest first-party dependency chain." : ""
+            let fixSummary = alreadySplit
+                ? "Extract cohesive feature or domain sub-modules from \(entry.module.id.name)."
+                : "Extract cohesive sub-modules or interface/implementation layers from \(entry.module.id.name)."
             let evidence: JSONValue = .object([
                 ("module", .string(entry.module.id.description)),
                 ("handWrittenLines", .integer(entry.handWrittenLines)),
@@ -116,7 +121,7 @@ public struct OversizedModuleRule: Rule {
                 notScoredReason: "structural hotspot; splitting a module is an architectural trade-off",
                 fix: FindingFix(
                     kind: "split-module",
-                    summary: "Extract cohesive sub-modules or interface/implementation layers from \(entry.module.id.name).",
+                    summary: fixSummary,
                     steps: [
                         "Group tightly related features or shared utilities inside \(entry.module.id.name) into standalone local package targets.",
                         "Expose narrow public APIs so downstream targets only rebuild when interfaces change.",

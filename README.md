@@ -6,18 +6,29 @@ A local, offline-by-default health diagnostic CLI for Swift and Xcode codebases.
 
 ## Status
 
-Milestone M2 is in place:
+Milestone M3 is in place:
 - **6-pillar rule engine** (`Build`, `Performance`, `Correctness`, `Architecture`, `Security`, `Accessibility`) with domain tags, capability gating, and `skippedChecks` reporting.
-- **Unified local 0–100 scorer** with active-pillar weight normalization (`Build` normalized to `1.00` during M2), top-3 fix score projection, and anti-gaming accounting (`acceptedPoints`).
-- **9 static `build/*` rules**: `build/third-party-source`, `build/always-run-script`, `build/debug-settings`, `build/duplicate-compilation`, `build/macro-toolchain`, plus 4 structural hotspots (`build/generated-code`, `build/oversized-module`, `build/rebuild-fanout`, `build/dependency-chain`).
+- **Unified local 0–100 scorer** with `static`, `log`, and `measured` Build score bases, active-pillar weight normalization, top-3 fix score projection, and anti-gaming accounting (`acceptedPoints`).
+- **11 `build/*` rules**: 9 static rules (`build/third-party-source`, `build/always-run-script`, `build/debug-settings`, `build/duplicate-compilation`, `build/macro-toolchain`, `build/generated-code`, `build/oversized-module`, `build/rebuild-fanout`, `build/dependency-chain`) plus 2 log/measured rules (`build/slow-type-check`, `build/fixed-overhead`).
+- **`xcodebuild` text-log parser & `measure` command**: parses Build Timing Summary, wall-clock phases, `-warn-long-function-bodies` / `-warn-long-expression-type-checking` warnings (with `\ ` path unescaping), and always-run script notes from `--build-log <file>` (`--log <file>`) / `--incremental-log <file>`, or runs clean + one-file-edit `xcodebuild` builds directly on macOS via `swift-doctor measure`.
 - **`doctor.config.json` / `.jsonc` configuration** with JSON Schemas (`Schemas/doctor.config.schema.json` and `Schemas/report.schema.json`).
-- **Terminal & camelCase JSON reports**, `rules` management subcommands, `why <id>` inspection, and `model` introspection.
+- **Terminal & camelCase JSON reports**, `measure`, `rules` management subcommands, `why <id>` inspection, and `model` introspection.
 
 ## Usage
 
 ```bash
 # Scan the current repository (shows score, pillar breakdown, and top 3 findings)
 swift-doctor --scheme App
+
+# Calibrate static build findings and run log rules using a captured xcodebuild CI log
+swift-doctor ./MyApp --scheme App --build-log ci-build.log --json
+
+# Combine cold + incremental logs (or --incremental-seconds) for a measured Build score
+swift-doctor ./MyApp --scheme App --build-log cold.log --incremental-log inc.log --basis measured
+
+# Run clean + one-file-edit xcodebuild builds directly on macOS (or --print on any OS)
+swift-doctor measure ./MyApp --scheme App
+swift-doctor measure ./MyApp --scheme App --print
 
 # Show every finding, fix steps, and finding IDs
 swift-doctor ./MyApp --scheme App --verbose
@@ -29,12 +40,9 @@ swift-doctor ./MyApp --scheme App --json-out report.json --json-compact
 # Print only the 0-100 headline score
 swift-doctor ./MyApp --scheme App --score
 
-# Calibrate static build savings with your measured cold build duration
-swift-doctor ./MyApp --scheme App --cold-seconds 180
-
 # Inspect or configure rules
-swift-doctor rules list --category Build
-swift-doctor rules explain build/third-party-source
+swift-doctor rules list --category Build --no-color
+swift-doctor rules explain build/slow-type-check
 swift-doctor rules set build/oversized-module off
 swift-doctor why 1 ./MyApp --scheme App
 
@@ -84,8 +92,8 @@ Release executables are built by `Scripts/build-release.sh` and written to `dist
 
 | Path | Contents |
 | --- | --- |
-| `Sources/CLI` | `swift-doctor` CLI (`analyze`, `rules`, `why`, `model`, `version`). |
-| `Sources/DoctorCore` | Project/package loaders (`Loading`), model & graph (`Model`, `Graph`), rule engine (`Engine`), rules (`Rules`), scorer (`Scoring`), config (`Config`), and reports (`Report`). |
+| `Sources/CLI` | `swift-doctor` CLI (`analyze`, `measure`, `rules`, `why`, `model`, `version`). |
+| `Sources/DoctorCore` | Project/package loaders (`Loading`), `xcodebuild` log parser (`Log`), model & graph (`Model`, `Graph`), rule engine (`Engine`), rules (`Rules`), scorer (`Scoring`), config (`Config`), and reports (`Report`). |
 | `Schemas` | Draft 2020-12 JSON Schemas for `doctor.config.json` and `--json` reports. |
 | `Tests` | Unit, scoring, config, golden, CLI integration, and vendor patch tests. |
 | `Fixtures` | Synthetic repositories and golden expectations. |

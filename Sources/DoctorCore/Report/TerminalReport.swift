@@ -93,6 +93,25 @@ public enum TerminalReport {
                 if !pillarParts.isEmpty {
                     lines.append("  \(pillarParts.joined(separator: " · "))")
                 }
+                if !scheme.calibration.isEmpty {
+                    var timingParts = [String]()
+                    if let cold = scheme.calibration.coldSeconds {
+                        timingParts.append("\(String(format: "%.1f", cold))s cold")
+                    }
+                    if let task = scheme.calibration.taskSeconds {
+                        if let par = scheme.calibration.parallelism {
+                            timingParts.append("\(String(format: "%.1f", task))s task (\(String(format: "%.1f", par))× parallelism)")
+                        } else {
+                            timingParts.append("\(String(format: "%.1f", task))s task")
+                        }
+                    }
+                    if let inc = scheme.calibration.incrementalSeconds {
+                        timingParts.append("\(String(format: "%.1f", inc))s incremental")
+                    }
+                    if !timingParts.isEmpty {
+                        lines.append(style.dim("  Build timing: \(timingParts.joined(separator: " · "))"))
+                    }
+                }
                 if let projected = score.projected {
                     let count = projected.after.count
                     let label = count == 1 ? "Top fix" : "Top \(count) fixes"
@@ -171,11 +190,13 @@ public enum TerminalReport {
 
                 if !f.locations.isEmpty {
                     let locLimit = options.verbose ? 10 : 3
+                    let shownCount = min(f.locations.count, locLimit)
                     for loc in f.locations.prefix(locLimit) {
                         lines.append("  \(style.dim(loc))")
                     }
-                    if f.locations.count > locLimit {
-                        lines.append("  \(style.dim("… and \(f.locations.count - locLimit) more"))")
+                    let totalLocations = max(f.totalLocationCount ?? f.locations.count, f.locations.count)
+                    if totalLocations > shownCount {
+                        lines.append("  \(style.dim("… and \(totalLocations - shownCount) more"))")
                     }
                 }
                 lines.append("  \(style.cyan("Fix:")) \(f.fix.summary)")
@@ -229,12 +250,16 @@ public enum TerminalReport {
         return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 
-    private static func formatCompactLines(_ count: Int) -> String {
+    static func formatCompactLines(_ count: Int) -> String {
         if count >= 1_000_000 {
             return String(format: "%.1fM", Double(count) / 1_000_000.0)
         }
         if count >= 10_000 {
-            return "\(count / 1000)k"
+            let roundedK = Int((Double(count) / 1000.0).rounded())
+            if roundedK >= 1_000 {
+                return String(format: "%.1fM", Double(count) / 1_000_000.0)
+            }
+            return "\(roundedK)k"
         }
         if count >= 1_000 {
             return String(format: "%.1fk", Double(count) / 1000.0)

@@ -164,9 +164,12 @@ public struct DebugSettingsRule: Rule {
                 ? "target \(targets[0])"
                 : "\(targets.count) targets (\(targets.prefix(4).joined(separator: ", "))\(targets.count > 4 ? ", …" : ""))"
 
-            let wall: WallClockRange? = context.calibration.coldSeconds.map { cold in
-                WallClockRange(low: clampedShare * cold * 0.5, high: clampedShare * cold)
-            }
+            let (coldCost, coldTaskSeconds) = BuildCostCalibration.coldCost(
+                share: clampedShare,
+                context: context,
+                staticBasis: "build-setting-heuristic",
+                note: check.summary
+            )
 
             let evidence: JSONValue = .object([
                 ("setting", .string(check.key)),
@@ -191,11 +194,12 @@ public struct DebugSettingsRule: Rule {
                 confidence: .high,
                 evidence: evidence,
                 cost: FindingCost(
-                    cold: ColdCost(workShare: clampedShare, wallSeconds: wall, basis: "build-setting-heuristic", note: check.summary),
+                    cold: coldCost,
                     incremental: IncrementalCost(note: check.summary)
                 ),
                 scoringInput: FindingScoringInput(
                     coldWorkShare: clampedShare,
+                    coldSeconds: coldTaskSeconds,
                     position: .parallel,
                     confidenceFactor: Confidence.high.scoreFactor
                 ),
@@ -219,6 +223,9 @@ public struct DebugSettingsRule: Rule {
             $0.buildSettings["COMPILATION_CACHE_ENABLE_CACHING"]?.uppercased() == "YES"
         }
         let ciCaching = context.model.ciWorkflows.commandLineSettings["COMPILATION_CACHE_ENABLE_CACHING"]?.uppercased() == "YES"
+        let matchingCIFiles = ciCaching
+            ? (context.model.ciWorkflows.settingFiles["COMPILATION_CACHE_ENABLE_CACHING"] ?? [])
+            : []
 
         if !projectCaching && !anyTargetCaching && !firstPartyXcodeModules.isEmpty {
             let parityNote = ciCaching
@@ -229,7 +236,7 @@ public struct DebugSettingsRule: Rule {
                 ("expected", .string("YES")),
                 ("enabledInProject", .bool(false)),
                 ("enabledInCI", .bool(ciCaching)),
-                ("ciWorkflowFiles", .strings(context.model.ciWorkflows.files)),
+                ("ciWorkflowFiles", .strings(matchingCIFiles)),
             ])
             findings.append(Finding(
                 id: "\(metadata.id)::compilation-cache-enable-caching",

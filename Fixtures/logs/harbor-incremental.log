@@ -1,0 +1,15 @@
+2026-12-03T10:05:00.000Z Command line invocation:
+2026-12-03T10:05:00.010Z     /Applications/Xcode_26.2.app/Contents/Developer/usr/bin/xcodebuild -project Harbor.xcodeproj -scheme Harbor -configuration Debug -showBuildTimingSummary OTHER_SWIFT_FLAGS="$(inherited) -Xfrontend -warn-long-function-bodies=300 -Xfrontend -warn-long-expression-type-checking=300" build
+2026-12-03T10:05:00.500Z ComputeTargetDependencyGraph
+2026-12-03T10:05:01.000Z CreateBuildDescription
+2026-12-03T10:05:01.500Z SwiftCompile normal arm64 Compiling\ AppView.swift /tmp/Harbor/App/AppView.swift (in target 'Harbor' from project 'Harbor')
+2026-12-03T10:05:02.600Z /tmp/Harbor/App/AppView.swift:48:14: warning: instance method 'body' took 842ms to type-check (limit: 300ms)
+2026-12-03T10:05:04.200Z PhaseScriptExecution Lint /tmp/DerivedData/Harbor/Build/Intermediates.noindex/Harbor.build/Debug/Harbor.build/Script-001.sh (in target 'Harbor' from project 'Harbor')
+2026-12-03T10:05:09.000Z PhaseScriptExecution Lint /tmp/DerivedData/Harbor/Build/Intermediates.noindex/Harbor.build/Debug/HarborWidget.build/Script-002.sh (in target 'HarborWidget' from project 'Harbor')
+2026-12-03T10:05:13.000Z Build Timing Summary
+2026-12-03T10:05:13.010Z
+2026-12-03T10:05:13.020Z PhaseScriptExecution (2 tasks) | 9.500 seconds
+2026-12-03T10:05:13.030Z SwiftCompile (2 tasks) | 3.200 seconds
+2026-12-03T10:05:13.040Z Ld (1 task) | 1.100 seconds
+2026-12-03T10:05:13.050Z
+2026-12-03T10:05:14.000Z ** BUILD SUCCEEDED **

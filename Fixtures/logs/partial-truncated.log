@@ -1,0 +1,5 @@
+Command line invocation:
+    /Applications/Xcode_26.2.app/Contents/Developer/usr/bin/xcodebuild -scheme Harbor -configuration Debug build
+ComputeTargetDependencyGraph
+CreateBuildDescription
+SwiftCompile normal arm64 Compiling\ Main.swift /tmp/Harbor/App/Main.swift (in target 'Harbor' from project 'Harbor')

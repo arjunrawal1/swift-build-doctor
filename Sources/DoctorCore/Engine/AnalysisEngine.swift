@@ -146,6 +146,8 @@ public struct AnalysisEngine: Sendable {
         public var includeWarnings: Bool
         public var basis: BuildBasis
         public var calibration: BuildCalibration
+        public var buildLog: XcodeBuildLog?
+        public var incrementalLog: XcodeBuildLog?
         public var online: Bool
         public var mode: String
         public var today: String
@@ -157,6 +159,8 @@ public struct AnalysisEngine: Sendable {
             includeWarnings: Bool = true,
             basis: BuildBasis = .static,
             calibration: BuildCalibration = BuildCalibration(),
+            buildLog: XcodeBuildLog? = nil,
+            incrementalLog: XcodeBuildLog? = nil,
             online: Bool = false,
             mode: String = "full",
             today: String = DoctorConfig.currentISODate(),
@@ -167,6 +171,8 @@ public struct AnalysisEngine: Sendable {
             self.includeWarnings = includeWarnings
             self.basis = basis
             self.calibration = calibration
+            self.buildLog = buildLog
+            self.incrementalLog = incrementalLog
             self.online = online
             self.mode = mode
             self.today = today
@@ -217,7 +223,17 @@ public struct AnalysisEngine: Sendable {
         let notScoredCount = active.count - scoredCount
         let acceptedCount = sortedDiagnostics.count - active.count
 
-        let affectedFiles = Set(active.compactMap(\.finding.filePath))
+        var affectedFiles = Set<String>()
+        for item in active {
+            if let path = item.finding.filePath, !path.isEmpty {
+                affectedFiles.insert(path)
+            }
+            for location in item.finding.locations {
+                if let path = Self.extractFilePath(from: location) {
+                    affectedFiles.insert(path)
+                }
+            }
+        }
 
         var byCategory = [Pillar: ReportSummary.CategoryCounts]()
         for pillar in Pillar.allCases {
@@ -282,6 +298,8 @@ public struct AnalysisEngine: Sendable {
             summary: summary,
             config: config,
             calibration: options.calibration,
+            buildLog: options.buildLog,
+            incrementalLog: options.incrementalLog,
             gitHistory: options.gitHistory,
             online: options.online
         )
@@ -302,6 +320,10 @@ public struct AnalysisEngine: Sendable {
             guard let effectiveSeverity = setting.severity else {
                 continue
             }
+            // Log-only rules only run when a build log is supplied; static mode doesn't mark them incomplete.
+            if rule.metadata.needs.contains(.log) && options.buildLog == nil {
+                continue
+            }
             activePillarsSet.insert(rule.metadata.category)
 
             let output = rule.run(context: context)
@@ -319,6 +341,22 @@ public struct AnalysisEngine: Sendable {
                     continue
                 }
                 rawFindings.append(finding)
+            }
+        }
+
+        // Surface build-log completeness warnings (missing timing summary, partial/truncated log) in skippedChecks.
+        if let log = options.buildLog {
+            if !log.hasBuildTimingSummary {
+                skippedChecks.append(SkippedCheck(
+                    rule: "build/timing-summary",
+                    reason: "build log has no Build Timing Summary; pass -showBuildTimingSummary to xcodebuild for task-second calibration"
+                ))
+            }
+            for warning in log.parseWarnings {
+                skippedChecks.append(SkippedCheck(
+                    rule: "build/log-parser",
+                    reason: warning
+                ))
             }
         }
 
@@ -414,8 +452,9 @@ public struct AnalysisEngine: Sendable {
     /// 1. Scored findings before unscored findings
     /// 2. Higher headline point impact first
     /// 3. Errors before warnings
-    /// 4. Higher cold workShare first (for unscored Build hotspots)
-    /// 5. Stable tie-break on rule ID, scheme, finding ID
+    /// 4. Higher cold workShare first (for unscored cold Build hotspots)
+    /// 5. Higher fanoutScore / incremental downstreamShare first (for incremental hotspots like build/rebuild-fanout)
+    /// 6. Stable tie-break on rule ID, scheme, finding ID
     private func sortFindings(_ items: [AnnotatedFinding]) -> [AnnotatedFinding] {
         items.sorted { lhs, rhs in
             let lScored = lhs.finding.isScored
@@ -434,9 +473,59 @@ public struct AnalysisEngine: Sendable {
             let rShare = rhs.finding.cost?.cold?.workShare ?? 0
             if lShare != rShare { return lShare > rShare }
 
+            let lFanout = Self.fanoutScore(of: lhs.finding)
+            let rFanout = Self.fanoutScore(of: rhs.finding)
+            if lFanout != rFanout { return lFanout > rFanout }
+
+            let lDownstream = lhs.finding.cost?.incremental?.downstreamShare ?? 0
+            let rDownstream = rhs.finding.cost?.incremental?.downstreamShare ?? 0
+            if lDownstream != rDownstream { return lDownstream > rDownstream }
+
             if lhs.finding.rule != rhs.finding.rule { return lhs.finding.rule < rhs.finding.rule }
             if lhs.scheme != rhs.scheme { return lhs.scheme < rhs.scheme }
             return lhs.finding.id < rhs.finding.id
         }
+    }
+
+    private static func fanoutScore(of finding: Finding) -> Double {
+        guard case let .object(pairs) = finding.evidence else { return 0 }
+        for (key, value) in pairs where key == "fanoutScore" {
+            switch value {
+            case let .integer(n): return Double(n)
+            case let .decimal(d, _): return d
+            default: break
+            }
+        }
+        return 0
+    }
+
+    /// Extracts a file path from a finding's `locations` entry, ignoring non-file labels
+    /// such as `target:App [Lint]` or `chain: A -> B`.
+    static func extractFilePath(from location: String) -> String? {
+        let trimmed = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let nonFilePrefixes = ["target:", "chain:", "package:", "module:", "scheme:"]
+        if nonFilePrefixes.contains(where: { trimmed.hasPrefix($0) }) {
+            return nil
+        }
+        // Strip trailing annotation like " (842ms)" if present.
+        var candidate = trimmed
+        if let parenRange = candidate.range(of: " (") {
+            candidate = String(candidate[..<parenRange.lowerBound])
+        }
+        // Strip :line or :line:col suffixes.
+        if let lineCol = candidate.range(of: #":\d+(?::\d+)?$"#, options: .regularExpression) {
+            candidate = String(candidate[..<lineCol.lowerBound])
+        }
+        guard !candidate.isEmpty else { return nil }
+        // Must look like a file path (contains '/' or a recognized file extension).
+        if candidate.contains("/") {
+            return candidate
+        }
+        let knownExtensions = [".swift", ".m", ".mm", ".c", ".h", ".yml", ".yaml", ".json", ".xcconfig", ".plist", ".pbxproj"]
+        if knownExtensions.contains(where: { candidate.lowercased().hasSuffix($0) }) {
+            return candidate
+        }
+        return nil
     }
 }

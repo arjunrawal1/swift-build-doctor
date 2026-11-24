@@ -172,21 +172,25 @@ public struct BuildCalibration: Sendable, Equatable {
     public let incrementalSeconds: Double?
     public let taskSeconds: Double?
     public let parallelism: Double?
+    /// Wall-clock seconds spent in compilation/build tasks (excluding serial package resolution / planning startup).
+    public let compileWallSeconds: Double?
 
     public init(
         coldSeconds: Double? = nil,
         incrementalSeconds: Double? = nil,
         taskSeconds: Double? = nil,
-        parallelism: Double? = nil
+        parallelism: Double? = nil,
+        compileWallSeconds: Double? = nil
     ) {
         self.coldSeconds = coldSeconds
         self.incrementalSeconds = incrementalSeconds
         self.taskSeconds = taskSeconds
         self.parallelism = parallelism
+        self.compileWallSeconds = compileWallSeconds
     }
 
     public var isEmpty: Bool {
-        coldSeconds == nil && incrementalSeconds == nil && taskSeconds == nil && parallelism == nil
+        coldSeconds == nil && incrementalSeconds == nil && taskSeconds == nil && parallelism == nil && compileWallSeconds == nil
     }
 }
 
@@ -196,6 +200,8 @@ public struct RuleContext: Sendable {
     public let summary: ScopeSummary
     public let config: DoctorConfig
     public let calibration: BuildCalibration
+    public let buildLog: XcodeBuildLog?
+    public let incrementalLog: XcodeBuildLog?
     public let gitHistory: GitHistory?
     public let online: Bool
     public let environment: [String: String]
@@ -205,6 +211,8 @@ public struct RuleContext: Sendable {
         summary: ScopeSummary,
         config: DoctorConfig,
         calibration: BuildCalibration = BuildCalibration(),
+        buildLog: XcodeBuildLog? = nil,
+        incrementalLog: XcodeBuildLog? = nil,
         gitHistory: GitHistory? = nil,
         online: Bool = false,
         environment: [String: String] = ProcessInfo.processInfo.environment
@@ -213,6 +221,8 @@ public struct RuleContext: Sendable {
         self.summary = summary
         self.config = config
         self.calibration = calibration
+        self.buildLog = buildLog
+        self.incrementalLog = incrementalLog
         self.gitHistory = gitHistory
         self.online = online
         self.environment = environment

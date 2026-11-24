@@ -57,6 +57,33 @@ public struct GeneratedCodeRule: Rule {
                 ("sampleFiles", .strings(Array(relSample))),
             ])
 
+            let alreadyIsolated = moduleRatio >= 0.90
+            let helpText: String
+            let fix: FindingFix
+            if alreadyIsolated {
+                helpText = "Module \(module.id.name) is already dedicated to generated code; prune unused schema operations or split generated outputs by feature domain to shrink compile time."
+                fix = FindingFix(
+                    kind: "prune-generated-code",
+                    summary: "Prune unused generated definitions in \(module.id.name) or split generated outputs by feature domain.",
+                    steps: [
+                        "Prune unused GraphQL operations/fragments, Protobuf messages, or asset entries from codegen inputs.",
+                        "If unrelated targets depend on \(module.id.name), split generated outputs into narrower domain-specific targets.",
+                        "Cache generated artifacts and skip re-running codegen when schema inputs are unchanged.",
+                    ]
+                )
+            } else {
+                helpText = "Keep generated code in its own stable package target, prune unused schema operations, and avoid re-running codegen when inputs have not changed."
+                fix = FindingFix(
+                    kind: "isolate-generated-code",
+                    summary: "Isolate generated Swift files from \(module.id.name) or prune unused generated definitions.",
+                    steps: [
+                        "Move generated files into a dedicated local package target with minimal dependencies.",
+                        "Prune unused GraphQL fragments, Protobuf messages, or asset entries from codegen inputs.",
+                        "Cache generated artifacts when schema files are unchanged.",
+                    ]
+                )
+            }
+
             findings.append(Finding(
                 id: "\(metadata.id)::\(FindingID.slug(module.id.description))",
                 rule: metadata.id,
@@ -68,24 +95,17 @@ public struct GeneratedCodeRule: Rule {
                 target: module.id.name,
                 title: "\(module.id.name) compiles \(generatedLines) lines of generated Swift (\(String(format: "%.1f%%", share * 100.0)) of scheme)",
                 message: "Module \(module.id.description) contains \(generatedFiles.count) generated Swift files totaling \(generatedLines) lines (\(String(format: "%.0f%%", moduleRatio * 100.0)) of the module, \(String(format: "%.1f%%", share * 100.0)) of the scheme).",
-                help: "Keep generated code in its own stable package target, prune unused schema operations, and avoid re-running codegen when inputs have not changed.",
+                help: helpText,
                 confidence: .high,
                 evidence: evidence,
                 cost: FindingCost(
                     cold: ColdCost(workShare: share, basis: "generated-swift-lines", note: "Structural hotspot")
                 ),
                 notScoredReason: "structural hotspot; reducing or isolating generated code is an architectural trade-off",
-                fix: FindingFix(
-                    kind: "isolate-generated-code",
-                    summary: "Isolate generated Swift files from \(module.id.name) or prune unused generated definitions.",
-                    steps: [
-                        "Move generated files into a dedicated local package target with minimal dependencies.",
-                        "Prune unused GraphQL fragments, Protobuf messages, or asset entries from codegen inputs.",
-                        "Cache generated artifacts when schema files are unchanged.",
-                    ]
-                ),
+                fix: fix,
                 docs: metadata.docs,
-                locations: Array(relSample)
+                locations: Array(relSample),
+                totalLocationCount: generatedFiles.count
             ))
         }
 

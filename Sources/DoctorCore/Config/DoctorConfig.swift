@@ -123,7 +123,7 @@ public struct DoctorConfig: Sendable, Equatable {
         public var thirdPartyMinShare: Double
 
         public init(
-            slowTypeCheckMs: Int = 100,
+            slowTypeCheckMs: Int = 300,
             oversizedModuleShare: Double = 0.08,
             oversizedModuleMinLines: Int = 2000,
             maxDynamicFrameworks: Int = 6,

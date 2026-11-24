@@ -14,14 +14,15 @@ struct SwiftDoctorCommand: ParsableCommand {
         Examples:
           swift-doctor
           swift-doctor ./MyApp --scheme App --verbose
-          swift-doctor ./MyApp --scheme App,Widget --json
-          swift-doctor ./MyApp --cold-seconds 180 --blocking error
+          swift-doctor ./MyApp --scheme App --build-log ci-build.log
+          swift-doctor measure ./MyApp --scheme App --print
           swift-doctor rules list --category Build
           swift-doctor why build/third-party-source::lottie-ios
         """,
         version: SwiftDoctor.version,
         subcommands: [
             AnalyzeCommand.self,
+            MeasureCommand.self,
             RulesCommand.self,
             WhyCommand.self,
             ModelCommand.self,

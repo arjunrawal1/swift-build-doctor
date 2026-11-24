@@ -52,6 +52,9 @@ struct RulesCommand: ParsableCommand {
         @Flag(name: .long, help: "Output rule metadata as JSON.")
         var json = false
 
+        @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+        var color: Bool?
+
         func run() throws {
             let registry = RuleRegistry.default
             let pillarFilter: Pillar?
@@ -128,6 +131,9 @@ struct RulesCommand: ParsableCommand {
 
         @Flag(name: .long, help: "Output rule explanation as JSON.")
         var json = false
+
+        @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+        var color: Bool?
 
         func run() throws {
             let registry = RuleRegistry.default

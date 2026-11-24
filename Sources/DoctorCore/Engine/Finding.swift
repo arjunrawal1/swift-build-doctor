@@ -170,6 +170,8 @@ public struct Finding: Sendable, Equatable {
     public let fix: FindingFix
     public let docs: String
     public let locations: [String]
+    /// Total number of affected locations when `locations` is truncated for display.
+    public let totalLocationCount: Int?
 
     public init(
         id: String,
@@ -197,7 +199,8 @@ public struct Finding: Sendable, Equatable {
         notScoredReason: String? = nil,
         fix: FindingFix,
         docs: String? = nil,
-        locations: [String] = []
+        locations: [String] = [],
+        totalLocationCount: Int? = nil
     ) {
         self.id = id
         self.fingerprint = fingerprint ?? String(SHA256.hexDigest(of: "\(rule)\n\(id)").prefix(16))
@@ -225,6 +228,7 @@ public struct Finding: Sendable, Equatable {
         self.fix = fix
         self.docs = docs ?? "\(RuleMetadata.docsBaseURL)/\(rule)"
         self.locations = locations
+        self.totalLocationCount = totalLocationCount
     }
 
     public var isScored: Bool {

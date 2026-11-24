@@ -276,6 +276,7 @@ public enum HealthScorer {
 
         if hasColdRef || hasIncRef {
             let coldRef = input.calibration.coldSeconds ?? 0
+            let compileWallRef = input.calibration.compileWallSeconds ?? coldRef
             let incRef = input.calibration.incrementalSeconds ?? 0
             let parallelism = max(input.calibration.parallelism ?? 1.0, 1.0)
 
@@ -292,7 +293,11 @@ public enum HealthScorer {
                         let effective = si.position == .serial ? secs : (secs / parallelism)
                         recCold = max(0.0, effective * si.confidenceFactor)
                     } else if si.coldWorkShare > 0 {
-                        recCold = max(0.0, coldRef * si.coldWorkShare * si.confidenceFactor)
+                        // Apply compile work share to compilation wall time rather than total wall time when separated.
+                        recCold = max(0.0, compileWallRef * si.coldWorkShare * si.confidenceFactor)
+                    }
+                    if let highBound = findings[idx].cost?.cold?.wallSeconds?.high, highBound > 0 {
+                        recCold = min(recCold, highBound)
                     }
                 }
                 var recInc = 0.0
@@ -377,7 +382,7 @@ public enum HealthScorer {
         let clampedTotal = min(totalShare, 1.0)
         let exactBuild = clamp(100.0 * (1.0 - clampedTotal), min: 0.0, max: 100.0)
         let scale = totalShare > 1.0 ? (1.0 / totalShare) : 1.0
-        let optionalCold = input.calibration.coldSeconds
+        let optionalCold = input.calibration.compileWallSeconds ?? input.calibration.coldSeconds
 
         if attachImpacts {
             for idx in buildIndices {
@@ -385,7 +390,13 @@ public enum HealthScorer {
                 let share = rawWeightedShares[idx] ?? 0.0
                 let pillarPts = 100.0 * share * scale
                 let headlinePts = pillarPts * weight
-                let estColdSeconds = optionalCold.map { roundToTenth($0 * share) }
+                let estColdSeconds: Double? = optionalCold.map { cold in
+                    var raw = cold * share
+                    if let highBound = findings[idx].cost?.cold?.wallSeconds?.high, highBound > 0 {
+                        raw = min(raw, highBound)
+                    }
+                    return roundToTenth(raw)
+                }
                 findings[idx].scoreImpact = FindingScoreImpact(
                     pillarPoints: roundToTenth(pillarPts),
                     headlinePoints: roundToTenth(headlinePts),

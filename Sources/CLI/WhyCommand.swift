@@ -35,6 +35,9 @@ struct WhyCommand: ParsableCommand {
     @Flag(name: .long, help: "Output finding details as JSON.")
     var json = false
 
+    @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+    var color: Bool?
+
     func run() throws {
         do {
             let (rootDir, explicitProject) = AnalyzeCommand.resolveProjectLocation(path: path, explicitProject: project)

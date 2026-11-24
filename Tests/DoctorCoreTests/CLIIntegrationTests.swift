@@ -117,16 +117,18 @@ import TestSupport
         try #require(TestEnvironment.swiftPath != nil)
         let issuesFixture = Fixtures.root.appendingPathComponent("projects/build-issues").path
 
-        let listRes = try runCLI(["rules", "list", "--category", "Build", "--json"])
+        let listRes = try runCLI(["rules", "list", "--category", "Build", "--no-color", "--json"])
         #expect(listRes.exitCode == 0)
         #expect(listRes.stdout.contains("build/third-party-source"))
         #expect(listRes.stdout.contains("build/dependency-chain"))
+        #expect(listRes.stdout.contains("build/slow-type-check"))
+        #expect(listRes.stdout.contains("build/fixed-overhead"))
 
-        let explainRes = try runCLI(["rules", "explain", "third-party-source"])
+        let explainRes = try runCLI(["rules", "explain", "third-party-source", "--no-color"])
         #expect(explainRes.exitCode == 0)
         #expect(explainRes.stdout.contains("build/third-party-source"))
 
-        let whyRes = try runCLI(["why", "1", issuesFixture, "--scheme", "Harbor"])
+        let whyRes = try runCLI(["why", "1", issuesFixture, "--scheme", "Harbor", "--no-color"])
         #expect(whyRes.exitCode == 0)
         #expect(whyRes.stdout.contains("build/third-party-source::lottie-ios"))
 
@@ -153,5 +155,76 @@ import TestSupport
             return
         }
         #expect(schemes.count == 2)
+    }
+
+    @Test func buildLogAndIncrementalModesAndMeasurePrintWorkEndToEnd() throws {
+        try #require(TestEnvironment.swiftPath != nil)
+        let issuesFixture = Fixtures.root.appendingPathComponent("projects/build-issues").path
+        let coldLog = Fixtures.root.appendingPathComponent("logs/harbor-cold.log").path
+        let incLog = Fixtures.root.appendingPathComponent("logs/harbor-incremental.log").path
+        let partialLog = Fixtures.root.appendingPathComponent("logs/partial-truncated.log").path
+
+        // --log alias -> buildBasis == "log", fires slow-type-check and fixed-overhead
+        let logRes = try runCLI([issuesFixture, "--scheme", "Harbor", "--log", coldLog, "--basis", "log", "--json", "--blocking", "none"])
+        #expect(logRes.exitCode == 0)
+        let logObj = try JSONC.parseNodeObject(logRes.stdout)
+        #expect(logObj["ok"] == .bool(true))
+        #expect(logRes.stdout.contains(#""buildBasis": "log""#))
+        #expect(logRes.stdout.contains(#""build/slow-type-check""#))
+        #expect(logRes.stdout.contains(#""build/fixed-overhead""#))
+        #expect(logRes.stdout.contains("Background Queue/SyncQueue.swift"))
+
+        // --build-log + --incremental-log -> buildBasis == "measured"
+        let measuredRes = try runCLI([
+            issuesFixture, "--scheme", "Harbor",
+            "--build-log", coldLog,
+            "--incremental-log", incLog,
+            "--basis", "measured",
+            "--json", "--blocking", "none",
+        ])
+        #expect(measuredRes.exitCode == 0)
+        #expect(measuredRes.stdout.contains(#""buildBasis": "measured""#))
+        #expect(measuredRes.stdout.contains(#""incremental":"#))
+
+        // --build-log + --incremental-seconds -> also satisfies --basis measured
+        let incSecRes = try runCLI([
+            issuesFixture, "--scheme", "Harbor",
+            "--build-log", coldLog,
+            "--incremental-seconds", "12.5",
+            "--basis", "measured",
+            "--json", "--blocking", "none",
+        ])
+        #expect(incSecRes.exitCode == 0)
+        #expect(incSecRes.stdout.contains(#""buildBasis": "measured""#))
+
+        // Partial/truncated log -> never crashes, records skippedChecks and complete: false
+        let partialRes = try runCLI([
+            issuesFixture, "--scheme", "Harbor",
+            "--build-log", partialLog,
+            "--json", "--blocking", "none",
+        ])
+        #expect(partialRes.exitCode == 0)
+        let partialObj = try JSONC.parseNodeObject(partialRes.stdout)
+        #expect(partialObj["ok"] == .bool(true))
+        #expect(partialObj["complete"] == .bool(false))
+        #expect(partialRes.stdout.contains("build/timing-summary"))
+        #expect(partialRes.stdout.contains("build/slow-type-check"))
+        #expect(partialRes.stdout.contains("build/fixed-overhead"))
+
+        // `measure --print --json` prints deterministic xcodebuild commands on all platforms
+        let printRes = try runCLI(["measure", issuesFixture, "--scheme", "Harbor", "--print", "--json"])
+        #expect(printRes.exitCode == 0)
+        #expect(printRes.stdout.contains("-showBuildTimingSummary"))
+        #expect(printRes.stdout.contains("-warn-long-function-bodies=300"))
+        #expect(printRes.stdout.contains("-warn-long-expression-type-checking=300"))
+
+        #if !os(macOS)
+        // On Linux, `measure` without `--print` fails cleanly with exit 1 and ok:false JSON
+        let linuxMeasure = try runCLI(["measure", issuesFixture, "--scheme", "Harbor", "--json"])
+        #expect(linuxMeasure.exitCode == 1)
+        let linuxObj = try JSONC.parseNodeObject(linuxMeasure.stdout)
+        #expect(linuxObj["ok"] == .bool(false))
+        #expect(linuxMeasure.stdout.contains("requires macOS"))
+        #endif
     }
 }

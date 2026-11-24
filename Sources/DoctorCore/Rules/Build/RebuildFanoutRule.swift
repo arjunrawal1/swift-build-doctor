@@ -100,9 +100,36 @@ public struct RebuildFanoutRule: Rule {
             return lhs.id < rhs.id
         }
 
+        let allModuleNames = Set(context.model.modules.keys.map(\.name))
         let top = Array(candidates.prefix(8))
         let findings: [Finding] = top.map { candidate in
             let downstreamShare = Double(candidate.downstreamLines) / Double(totalFirstPartyLines)
+            let alreadySplit = FirstPartyGraphHelper.hasCompanionImpl(moduleName: candidate.id.name, in: allModuleNames)
+            let helpText: String
+            let fix: FindingFix
+            if alreadySplit {
+                helpText = "\(candidate.id.name) already has a companion implementation target; narrow its public API or split unrelated domain types into smaller modules to curb downstream rebuilds."
+                fix = FindingFix(
+                    kind: "narrow-interface-module",
+                    summary: "Keep \(candidate.id.name)'s public surface narrow and split unrelated domain types into smaller interface modules.",
+                    steps: [
+                        "Audit recent commits touching \(candidate.id.name) to separate frequently changing types from stable contracts.",
+                        "Split unrelated domains currently bundled in \(candidate.id.name) into focused interface modules so edits only invalidate affected consumers.",
+                        "Keep implementation details and helper logic inside the companion Impl target.",
+                    ]
+                )
+            } else {
+                helpText = "Extract a thin, stable \(candidate.id.name)Interface module (protocols and data types) so downstream modules do not rebuild when implementation details change."
+                fix = FindingFix(
+                    kind: "extract-interface-module",
+                    summary: "Split \(candidate.id.name) into a stable Interface module and an Implementation module.",
+                    steps: [
+                        "Move public protocols and value types from \(candidate.id.name) into \(candidate.id.name)Interface.",
+                        "Update downstream modules to import \(candidate.id.name)Interface instead of the implementation target.",
+                        "Wire concrete implementations at the app composition root.",
+                    ]
+                )
+            }
             let evidence: JSONValue = .object([
                 ("module", .string(candidate.id.description)),
                 ("commitsSixMonths", .integer(candidate.commits)),
@@ -110,6 +137,7 @@ public struct RebuildFanoutRule: Rule {
                 ("downstreamSwiftLines", .integer(candidate.downstreamLines)),
                 ("downstreamShare", .fraction(downstreamShare)),
                 ("fanoutScore", .integer(candidate.fanoutScore)),
+                ("hasCompanionImpl", .bool(alreadySplit)),
             ])
             return Finding(
                 id: "\(metadata.id)::\(FindingID.slug(candidate.id.description))",
@@ -122,7 +150,7 @@ public struct RebuildFanoutRule: Rule {
                 target: candidate.id.name,
                 title: "\(candidate.id.name) changed in \(candidate.commits) commits with \(candidate.downstreamLines) downstream Swift lines",
                 message: "Module \(candidate.id.description) was modified in \(candidate.commits) commits over the last 6 months and sits upstream of \(candidate.downstreamModules) \(candidate.downstreamModules == 1 ? "module" : "modules") (\(candidate.downstreamLines) Swift lines, \(String(format: "%.1f%%", downstreamShare * 100.0)) of first-party code).",
-                help: "Extract a thin, stable \(candidate.id.name)Interface module (protocols and data types) so downstream modules do not rebuild when implementation details change.",
+                help: helpText,
                 confidence: .medium,
                 evidence: evidence,
                 cost: FindingCost(
@@ -132,15 +160,7 @@ public struct RebuildFanoutRule: Rule {
                     )
                 ),
                 notScoredReason: "structural hotspot; fanout score ranks incremental rebuild leverage rather than fixed wall-clock waste",
-                fix: FindingFix(
-                    kind: "extract-interface-module",
-                    summary: "Split \(candidate.id.name) into a stable Interface module and an Implementation module.",
-                    steps: [
-                        "Move public protocols and value types from \(candidate.id.name) into \(candidate.id.name)Interface.",
-                        "Update downstream modules to import \(candidate.id.name)Interface instead of the implementation target.",
-                        "Wire concrete implementations at the app composition root.",
-                    ]
-                ),
+                fix: fix,
                 docs: metadata.docs
             )
         }
