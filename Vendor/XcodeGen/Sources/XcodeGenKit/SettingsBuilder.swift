@@ -214,11 +214,14 @@ private enum Cached<T> {
 private var configFileSettings: [String: Cached<BuildSettings>] = [:]
 
 // cached setting preset settings
+private let settingPresetSettingsLock = NSLock()
 private var settingPresetSettings: [String: Cached<BuildSettings>] = [:]
 
 extension SettingsPresetFile {
 
     public func getBuildSettings() -> BuildSettings? {
+        settingPresetSettingsLock.lock()
+        defer { settingPresetSettingsLock.unlock() }
         if let cached = settingPresetSettings[path] {
             return cached.value
         }

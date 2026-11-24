@@ -1,8 +1,19 @@
 diff --git a/Vendor/XcodeGen/Sources/XcodeGenKit/SettingsBuilder.swift b/Vendor/XcodeGen/Sources/XcodeGenKit/SettingsBuilder.swift
-index 043e965..6a689b2 100644
+index 043e965..b852e8b 100644
 --- a/Vendor/XcodeGen/Sources/XcodeGenKit/SettingsBuilder.swift
 +++ b/Vendor/XcodeGen/Sources/XcodeGenKit/SettingsBuilder.swift
-@@ -222,40 +222,14 @@ extension SettingsPresetFile {
+@@ -214,48 +214,25 @@ private enum Cached<T> {
+ private var configFileSettings: [String: Cached<BuildSettings>] = [:]
+ 
+ // cached setting preset settings
++private let settingPresetSettingsLock = NSLock()
+ private var settingPresetSettings: [String: Cached<BuildSettings>] = [:]
+ 
+ extension SettingsPresetFile {
+ 
+     public func getBuildSettings() -> BuildSettings? {
++        settingPresetSettingsLock.lock()
++        defer { settingPresetSettingsLock.unlock() }
          if let cached = settingPresetSettings[path] {
              return cached.value
          }
@@ -47,7 +58,7 @@ index 043e965..6a689b2 100644
              print("Error parsing \"\(name)\" settings")
              return nil
          }
-@@ -264,48 +238,3 @@ extension SettingsPresetFile {
+@@ -264,48 +241,3 @@ extension SettingsPresetFile {
          return buildSettings
      }
  }

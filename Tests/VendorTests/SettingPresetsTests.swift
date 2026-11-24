@@ -3,7 +3,7 @@ import Testing
 import XcodeGenKit
 
 /// Patch 0003: XcodeGen's setting presets are compiled into the executable.
-@Suite struct SettingPresetsTests {
+@Suite(.serialized) struct SettingPresetsTests {
     @Test func basePresetLoads() throws {
         let settings = try #require(SettingsPresetFile.base.getBuildSettings())
         #expect(!settings.isEmpty)
