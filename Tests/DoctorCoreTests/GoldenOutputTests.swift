@@ -9,7 +9,7 @@ import TestSupport
 /// the statically linked Linux executable is checked. To rewrite the expected files after an
 /// intended change:
 ///
-///     SBD_REGENERATE_FIXTURES=1 swift test --filter GoldenOutputTests
+///     SWIFT_DOCTOR_REGENERATE_FIXTURES=1 swift test --filter GoldenOutputTests
 @Suite struct GoldenOutputTests {
     enum Output: String, CaseIterable {
         case report = "report.txt"
@@ -44,13 +44,13 @@ import TestSupport
         Case(fixture: "nested-checkout-package", scheme: "App", outputs: [.report, .modules, .packages]),
     ]
 
-    static let isRegenerating = ProcessInfo.processInfo.environment["SBD_REGENERATE_FIXTURES"] == "1"
+    static let isRegenerating = ProcessInfo.processInfo.environment["SWIFT_DOCTOR_REGENERATE_FIXTURES"] == "1"
 
     @Test(arguments: cases) func output(_ testCase: Case) throws {
         try #require(TestEnvironment.swiftPath != nil, "These tests need a Swift toolchain to evaluate manifests.")
         let model = try ModelLoader.load(TestEnvironment.options(fixture: testCase.fixture, project: testCase.project))
         let summary = ScopeSummary(model: model, scope: try model.scope(scheme: testCase.scheme))
-        let version = SwiftBuildDoctor.version
+        let version = SwiftDoctor.version
 
         for output in testCase.outputs {
             let actual: String

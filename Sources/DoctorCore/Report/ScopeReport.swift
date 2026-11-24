@@ -8,7 +8,7 @@ public enum ScopeReport {
 
     public static func terminal(model: BuildModel, summary: ScopeSummary) -> String {
         var lines = [String]()
-        lines.append("swift-build-doctor · \(model.project.name) · scheme \"\(summary.scope.scheme.name)\" · \(summary.scope.configuration)")
+        lines.append("swift-doctor · \(model.project.name) · scheme \"\(summary.scope.scheme.name)\" · \(summary.scope.configuration)")
         lines.append("")
 
         var rows = [[String]]()
@@ -19,7 +19,7 @@ public enum ScopeReport {
         }
         lines.append(Formatting.table(rows))
         lines.append("")
-        lines.append("No rules are implemented yet. `swift-build-doctor model` lists the modules and files behind these numbers.")
+        lines.append("No rules are implemented yet. `swift-doctor model` lists the modules and files behind these numbers.")
         return lines.joined(separator: "\n") + "\n"
     }
 
@@ -63,7 +63,7 @@ public enum ScopeReport {
             dependency.dependency.package.map { !missing.contains($0) } ?? true
         }
         if !unmatched.isEmpty {
-            notes.append("\(Formatting.count(unmatched.count, "dependency", "dependencies")) could not be matched to a module. `swift-build-doctor model --list unresolved` lists them.")
+            notes.append("\(Formatting.count(unmatched.count, "dependency", "dependencies")) could not be matched to a module. `swift-doctor model --list unresolved` lists them.")
         }
         let unknown = summary.scope.scheme.unknownTargets
         if !unknown.isEmpty {
@@ -117,7 +117,7 @@ public enum ScopeReport {
         return .object([
             ("schema_version", .integer(schemaVersion)),
             ("ok", true),
-            ("tool", .object([("name", "swift-build-doctor"), ("version", .string(toolVersion))])),
+            ("tool", .object([("name", "swift-doctor"), ("version", .string(toolVersion))])),
             ("scope", scope),
             ("notes", .strings(notes(model: model, summary: summary))),
             ("findings", .array([])),
@@ -129,7 +129,7 @@ public enum ScopeReport {
         .object([
             ("schema_version", .integer(schemaVersion)),
             ("ok", false),
-            ("tool", .object([("name", "swift-build-doctor"), ("version", .string(toolVersion))])),
+            ("tool", .object([("name", "swift-doctor"), ("version", .string(toolVersion))])),
             ("error", .object([("message", .string(message))])),
         ])
     }

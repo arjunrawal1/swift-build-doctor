@@ -27,7 +27,7 @@ enum XcodeGenProject {
 
         let diagnostics = try makeGeneratable(&project, specPath: specPath)
         do {
-            let xcodeproj = try ProjectGenerator(project: project).generateXcodeProject(userName: "swift-build-doctor")
+            let xcodeproj = try ProjectGenerator(project: project).generateXcodeProject(userName: "swift-doctor")
             return Generated(
                 xcodeproj: xcodeproj,
                 name: project.name,

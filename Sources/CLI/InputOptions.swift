@@ -35,7 +35,7 @@ struct InputOptions: ParsableArguments {
         var location = Paths.absolute(path)
         var explicitProject = project.map { Paths.absolute($0) }
 
-        // `swift-build-doctor App.xcodeproj` and `swift-build-doctor project.yml` name the
+        // `swift-doctor App.xcodeproj` and `swift-doctor project.yml` name the
         // project; the repository is the directory around it.
         let fileExtension = location.split(separator: ".").last.map(String.init) ?? ""
         if ["xcodeproj", "yml", "yaml"].contains(fileExtension), FileManager.default.fileExists(atPath: location) {
@@ -111,7 +111,7 @@ func reportingErrors(format: OutputFormat, _ body: () throws -> Void) throws {
             var standardError = StandardError()
             print("error: \(error.message)", to: &standardError)
         case .json:
-            print(ScopeReport.errorJSON(message: error.message, toolVersion: SwiftBuildDoctor.version).serialized(), terminator: "")
+            print(ScopeReport.errorJSON(message: error.message, toolVersion: SwiftDoctor.version).serialized(), terminator: "")
         }
         throw ExitCode(2)
     }

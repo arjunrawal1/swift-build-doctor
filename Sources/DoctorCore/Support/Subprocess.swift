@@ -47,7 +47,7 @@ enum Subprocess {
         timeout: TimeInterval = 300
     ) throws -> SubprocessResult {
         let scratch = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swift-build-doctor-run-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("swift-doctor-run-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
         let outputURL = scratch.appendingPathComponent("stdout")

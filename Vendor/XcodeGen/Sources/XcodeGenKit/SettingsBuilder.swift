@@ -222,7 +222,7 @@ extension SettingsPresetFile {
         if let cached = settingPresetSettings[path] {
             return cached.value
         }
-        // swift-build-doctor: presets are compiled in (EmbeddedSettingPresets.swift) instead of
+        // swift-doctor: presets are compiled in (EmbeddedSettingPresets.swift) instead of
         // being looked up next to the executable or in a resource bundle.
         guard let contents = EmbeddedSettingPresets.files[path] else {
             settingPresetSettings[path] = .nothing

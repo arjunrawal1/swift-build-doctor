@@ -31,18 +31,18 @@ struct ManifestLoader: Sendable {
 
     /// The default cache directory for the current user.
     static func defaultCacheDirectory(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
-        if let override = environment["SWIFT_BUILD_DOCTOR_CACHE"], !override.isEmpty {
+        if let override = environment["SWIFT_DOCTOR_CACHE"], !override.isEmpty {
             return override
         }
         #if os(macOS)
         guard let home = environment["HOME"], !home.isEmpty else { return nil }
-        return "\(home)/Library/Caches/swift-build-doctor"
+        return "\(home)/Library/Caches/swift-doctor"
         #else
         if let cache = environment["XDG_CACHE_HOME"], !cache.isEmpty {
-            return "\(cache)/swift-build-doctor"
+            return "\(cache)/swift-doctor"
         }
         guard let home = environment["HOME"], !home.isEmpty else { return nil }
-        return "\(home)/.cache/swift-build-doctor"
+        return "\(home)/.cache/swift-doctor"
         #endif
     }
 
@@ -75,7 +75,7 @@ struct ManifestLoader: Sendable {
         // package directory. Pointing scratch at a temporary directory and disabling git's
         // optional locks keeps both the package working tree and `.git/index` untouched.
         let scratch = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swift-build-doctor-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("swift-doctor-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
 
         var dumpEnvironment = environment

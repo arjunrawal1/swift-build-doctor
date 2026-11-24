@@ -55,7 +55,7 @@ struct PackageCheckouts: Sendable {
 /// Downloads the pinned revision of each package, for `--fetch`.
 enum PackageFetcher {
     /// A file in each fetched package that records the revision it is at.
-    static let revisionMarker = ".swift-build-doctor-revision"
+    static let revisionMarker = ".swift-doctor-revision"
 
     /// Fetches every pin that has a repository URL and a revision into `directory`, one
     /// subdirectory per package identity. Packages already at their pinned revision are left

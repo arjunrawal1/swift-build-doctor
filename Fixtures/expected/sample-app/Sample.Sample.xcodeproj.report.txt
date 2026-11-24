@@ -1,6 +1,6 @@
-swift-build-doctor · Sample · scheme "Sample" · Debug
+swift-doctor · Sample · scheme "Sample" · Debug
 
 Read      Sample.xcodeproj, 2 local packages, 3 remote packages
 Compiles  18 Swift files, 608 lines, 12 modules, plus 2 C-family files; 56% of lines are third-party
 
-No rules are implemented yet. `swift-build-doctor model` lists the modules and files behind these numbers.
+No rules are implemented yet. `swift-doctor model` lists the modules and files behind these numbers.

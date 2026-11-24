@@ -4,21 +4,21 @@
 # library; this script makes it through the command line, which is the only
 # way to check the statically linked Linux executable.
 #
-#   Scripts/smoke-test.sh path/to/swift-build-doctor
+#   Scripts/smoke-test.sh path/to/swift-doctor
 #
 # The cases must match the list in Tests/DoctorCoreTests/GoldenOutputTests.swift.
 set -euo pipefail
 
-binary=${1:?usage: Scripts/smoke-test.sh path/to/swift-build-doctor}
+binary=${1:?usage: Scripts/smoke-test.sh path/to/swift-doctor}
 binary=$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")
 root=$(cd "$(dirname "$0")/.." && pwd)
 projects=$root/Fixtures/projects
 expected=$root/Fixtures/expected
 
 # A cache of its own, so that every manifest is evaluated by this executable.
-export SWIFT_BUILD_DOCTOR_CACHE
-SWIFT_BUILD_DOCTOR_CACHE=$(mktemp -d)
-trap 'rm -rf "$SWIFT_BUILD_DOCTOR_CACHE"' EXIT
+export SWIFT_DOCTOR_CACHE
+SWIFT_DOCTOR_CACHE=$(mktemp -d)
+trap 'rm -rf "$SWIFT_DOCTOR_CACHE"' EXIT
 
 failures=0
 

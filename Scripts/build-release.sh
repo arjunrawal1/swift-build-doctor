@@ -21,13 +21,13 @@ case "$target" in
 esac
 
 # One scratch directory per target, so that builds for different targets do not evict each other.
-flags+=(-c release --product swift-build-doctor --scratch-path ".build/release-$target")
+flags+=(-c release --product swift-doctor --scratch-path ".build/release-$target")
 
 swift build "${flags[@]}"
-built=$(swift build "${flags[@]}" --show-bin-path)/swift-build-doctor
+built=$(swift build "${flags[@]}" --show-bin-path)/swift-doctor
 
 mkdir -p dist
-output=dist/swift-build-doctor-$target
+output=dist/swift-doctor-$target
 case "$target" in
   linux-*)
     # llvm-objcopy ships with the Swift toolchain and handles both architectures.

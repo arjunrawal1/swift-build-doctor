@@ -1,6 +1,6 @@
-swift-build-doctor · NestedCheckout · scheme "App" · Debug
+swift-doctor · NestedCheckout · scheme "App" · Debug
 
 Read      project.yml, 3 remote packages
 Compiles  3 Swift files, 19 lines, 3 modules; 63% of lines are third-party
 
-No rules are implemented yet. `swift-build-doctor model` lists the modules and files behind these numbers.
+No rules are implemented yet. `swift-doctor model` lists the modules and files behind these numbers.

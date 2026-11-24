@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "swift-build-doctor",
+    name: "swift-doctor",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "swift-build-doctor", targets: ["swift-build-doctor"]),
+        .executable(name: "swift-doctor", targets: ["swift-doctor"]),
         .library(name: "DoctorCore", targets: ["DoctorCore"]),
     ],
     dependencies: [
@@ -17,7 +17,7 @@ let package = Package(
     ],
     targets: [
         .executableTarget(
-            name: "swift-build-doctor",
+            name: "swift-doctor",
             dependencies: [
                 "DoctorCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),

@@ -32,6 +32,6 @@ All package names and URLs in the fixtures are invented.
 
 ## Changing fixtures
 
-- `sample-app/Sample.xcodeproj` is generated. After changing `sample-app/project.yml` or its sources, rewrite it with `SBD_REGENERATE_FIXTURES=1 swift test --filter FixtureGeneration`.
-- After any change that alters the tool's output for a fixture, rewrite `expected/` with `SBD_REGENERATE_FIXTURES=1 swift test --filter GoldenOutputTests`, and read the diff before committing it.
+- `sample-app/Sample.xcodeproj` is generated. After changing `sample-app/project.yml` or its sources, rewrite it with `SWIFT_DOCTOR_REGENERATE_FIXTURES=1 swift test --filter FixtureGeneration`.
+- After any change that alters the tool's output for a fixture, rewrite `expected/` with `SWIFT_DOCTOR_REGENERATE_FIXTURES=1 swift test --filter GoldenOutputTests`, and read the diff before committing it.
 - The list of cases is in `Tests/DoctorCoreTests/GoldenOutputTests.swift` and, for the command line, in `Scripts/smoke-test.sh`. Keep the two in step.

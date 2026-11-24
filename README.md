@@ -1,20 +1,20 @@
-# swift-build-doctor
+# swift-doctor
 
-Finds what makes a Swift or Xcode build slow.
+A health diagnostic CLI for Swift and Xcode codebases, modelled on React Doctor.
 
-`swift-build-doctor` reads a repository's project files, package manifests and build settings, and reports a short, ranked list of build-time problems. Each finding gives an estimated cost for cold builds and for incremental builds, and a concrete fix. It needs no build to run. Given a build log, it reports measured costs in place of estimates. Output is a terminal report or JSON.
+`swift-doctor` reads a repository's project files, package manifests, build settings and source code, and reports a ranked set of codebase health findings with a 0-to-100 score and concrete fixes. Build time is the first pillar; the shared project and module graph model lays the foundation for additional Swift and Xcode health pillars. Output is a terminal report or JSON, with no network access unless explicitly requested and no telemetry.
 
 ## Status
 
-Pre-release. The tool reads a project and reports what a scheme compiles. The rules that turn that into findings are not written yet, and there is nothing to install.
+Pre-release. Milestone M1 (the shared project, package and module graph model) is in place: the tool reads a repository and reports what a scheme compiles. Diagnostic rules, scoring and distribution are in progress, and there is nothing to install yet.
 
 ## What it does today
 
 Run it in a repository and name a scheme:
 
 ```
-$ swift-build-doctor --scheme Sample
-swift-build-doctor · Sample · scheme "Sample" · Debug
+$ swift-doctor --scheme Sample
+swift-doctor · Sample · scheme "Sample" · Debug
 
 Read      project.yml and 1 include, 2 local packages, 3 remote packages
 Compiles  18 Swift files, 608 lines, 12 modules, plus 2 C-family files; 56% of lines are third-party
@@ -30,8 +30,8 @@ From these it works out which modules the scheme builds, following target and pa
 
 | Command | Prints |
 | --- | --- |
-| `swift-build-doctor [path] --scheme <name>` | The summary above. |
-| `swift-build-doctor model [path] --scheme <name>` | One line per module: origin, kind, Swift files, Swift lines, C-family files. |
+| `swift-doctor [path] --scheme <name>` | The summary above. |
+| `swift-doctor model [path] --scheme <name>` | One line per module: origin, kind, Swift files, Swift lines, C-family files. |
 | `... model --list files` | Every compiled file with the module that compiles it. |
 | `... model --list packages` | One line per package, with its pinned version. |
 | `... model --list schemes` | The schemes and the targets each builds. |
@@ -56,7 +56,7 @@ Manifests are evaluated by the Swift toolchain on the machine. A manifest that b
 
 ### Cache
 
-Evaluated manifests and fetched packages are kept in `~/Library/Caches/swift-build-doctor` on macOS and in `$XDG_CACHE_HOME/swift-build-doctor` or `~/.cache/swift-build-doctor` on Linux. Set `SWIFT_BUILD_DOCTOR_CACHE` to use another directory. Evaluating a manifest writes nothing into the package.
+Evaluated manifests and fetched packages are kept in `~/Library/Caches/swift-doctor` on macOS and in `$XDG_CACHE_HOME/swift-doctor` or `~/.cache/swift-doctor` on Linux. Set `SWIFT_DOCTOR_CACHE` to use another directory. Evaluating a manifest writes nothing into the package.
 
 ## Building
 
@@ -65,7 +65,7 @@ You need Swift 6.0 or later: Xcode 16 or later on macOS, or a [swift.org toolcha
 ```bash
 swift build
 swift test
-swift run swift-build-doctor --help
+swift run swift-doctor --help
 ```
 
 Release executables are built by `Scripts/build-release.sh` and written to `dist/`:
@@ -82,7 +82,7 @@ The Linux builds link against musl and need the [Swift static Linux SDK](https:/
 
 | Path | Contents |
 | --- | --- |
-| `Sources/CLI` | The `swift-build-doctor` command. |
+| `Sources/CLI` | The `swift-doctor` command. |
 | `Sources/DoctorCore` | The library behind the command: loaders in `Loading`, the model in `Model` and `Graph`, output in `Report`. |
 | `Tests` | Unit tests. `Tests/VendorTests` covers the patches described in `Vendor/README.md`. |
 | `Fixtures` | Synthetic repositories that the tests read, and the output expected for them. See [Fixtures/README.md](Fixtures/README.md). |
@@ -96,7 +96,7 @@ The Linux builds link against musl and need the [Swift static Linux SDK](https:/
 The output for each fixture is compared with the files in `Fixtures/expected`, twice: by the unit tests through the library, and by `Scripts/smoke-test.sh <executable>` through the command line. The second is how the statically linked Linux executable is tested, because the unit tests cannot run against musl. After an intended change to the output, rewrite the expected files with:
 
 ```bash
-SBD_REGENERATE_FIXTURES=1 swift test --filter GoldenOutputTests
+SWIFT_DOCTOR_REGENERATE_FIXTURES=1 swift test --filter GoldenOutputTests
 ```
 
 ## Continuous integration

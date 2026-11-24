@@ -1,6 +1,6 @@
-swift-build-doctor · Notes · scheme "Notes" · Debug
+swift-doctor · Notes · scheme "Notes" · Debug
 
 Read      Notes.xcodeproj, 1 local package
 Compiles  6 Swift files, 108 lines, 3 modules
 
-No rules are implemented yet. `swift-build-doctor model` lists the modules and files behind these numbers.
+No rules are implemented yet. `swift-doctor model` lists the modules and files behind these numbers.

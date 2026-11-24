@@ -7,7 +7,7 @@ import TestSupport
 enum TestEnvironment {
     static let cacheDirectory: String = {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swift-build-doctor-test-cache-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+            .appendingPathComponent("swift-doctor-test-cache-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory.path
     }()

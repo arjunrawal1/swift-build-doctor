@@ -22,7 +22,7 @@ public final class TemporaryDirectory {
 
     public init() throws {
         url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("swift-build-doctor-tests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("swift-doctor-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 

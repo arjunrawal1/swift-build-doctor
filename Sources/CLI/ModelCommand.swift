@@ -22,7 +22,7 @@ struct ModelCommand: ParsableCommand {
             case .terminal:
                 print(ModelListing.text(list, model: model, summary: summary), terminator: "")
             case .json:
-                print(ModelListing.json(model: model, summary: summary, toolVersion: SwiftBuildDoctor.version).serialized(), terminator: "")
+                print(ModelListing.json(model: model, summary: summary, toolVersion: SwiftDoctor.version).serialized(), terminator: "")
             }
         }
     }

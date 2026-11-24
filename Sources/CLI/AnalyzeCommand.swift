@@ -16,7 +16,7 @@ struct AnalyzeCommand: ParsableCommand {
             case .terminal:
                 print(ScopeReport.terminal(model: model, summary: summary), terminator: "")
             case .json:
-                print(ScopeReport.json(model: model, summary: summary, toolVersion: SwiftBuildDoctor.version).serialized(), terminator: "")
+                print(ScopeReport.json(model: model, summary: summary, toolVersion: SwiftDoctor.version).serialized(), terminator: "")
             }
         }
     }

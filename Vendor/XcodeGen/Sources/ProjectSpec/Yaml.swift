@@ -40,7 +40,7 @@ public func dumpYamlDictionary(_ dictionary: [String: Any], path: Path) throws {
     try path.write(string)
 }
 
-/// swift-build-doctor: the released `xcodegen` binary is built with Yams 5.0.1, which accepts a
+/// swift-doctor: the released `xcodegen` binary is built with Yams 5.0.1, which accepts a
 /// mapping that repeats a key and keeps the last value. Yams 5.2 and later reject it. A spec that
 /// XcodeGen loads must load here too, so earlier occurrences of a repeated key are removed before
 /// parsing. Only block-style keys that start their line are handled; anything else rethrows.

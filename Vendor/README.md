@@ -22,7 +22,7 @@ Each `Package.swift` in this directory is written by `Scripts/vendor.sh`, not co
 
 ## Why
 
-`swift-build-doctor` ships as one statically linked executable per platform. On Linux that means linking against musl with the Swift static Linux SDK. Two of the packages do not compile against musl as released, and one behaviour of the released `xcodegen` binary has to be preserved:
+`swift-doctor` ships as one statically linked executable per platform. On Linux that means linking against musl with the Swift static Linux SDK. Two of the packages do not compile against musl as released, and one behaviour of the released `xcodegen` binary has to be preserved:
 
 - **PathKit** imports Glibc unconditionally on Linux and uses `GLOB_BRACE`, a GNU extension that musl does not have. Its last release was in 2021.
 - **XcodeGen** uses `GLOB_BRACE` as well, and looks for its setting presets in files next to the executable or in a resource bundle. A single-file executable has neither.

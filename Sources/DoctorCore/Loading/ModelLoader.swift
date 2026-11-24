@@ -47,7 +47,7 @@ public struct ModelLoader {
         let checkouts: PackageCheckouts
         if options.fetch {
             guard let directory = options.checkouts ?? fetched else {
-                throw DoctorError("`--fetch` needs a cache directory, and none could be determined. Set SWIFT_BUILD_DOCTOR_CACHE.")
+                throw DoctorError("`--fetch` needs a cache directory, and none could be determined. Set SWIFT_DOCTOR_CACHE.")
             }
             diagnostics += try PackageFetcher.fetch(pins: pins, into: directory)
             checkouts = PackageCheckouts(directory: directory)
