@@ -29,8 +29,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .build
-          key: linux-debug-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
-          restore-keys: linux-debug-
+          key: v2-${{ github.repository }}-linux-debug-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
+          restore-keys: v2-${{ github.repository }}-linux-debug-
       - name: Build & Test
         run: |
           swift build --product swift-doctor
@@ -54,8 +54,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .build
-          key: linux-static-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
-          restore-keys: linux-static-
+          key: v2-${{ github.repository }}-linux-static-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
+          restore-keys: v2-${{ github.repository }}-linux-static-
       - name: Install the static Linux SDK
         run: swift sdk install "$STATIC_SDK_URL" --checksum "$STATIC_SDK_CHECKSUM"
       - name: Build x86_64
@@ -115,8 +115,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .build
-          key: macos-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
-          restore-keys: macos-
+          key: v2-${{ github.repository }}-macos-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
+          restore-keys: v2-${{ github.repository }}-macos-
       - name: Toolchain
         run: swift --version
       - name: Build
