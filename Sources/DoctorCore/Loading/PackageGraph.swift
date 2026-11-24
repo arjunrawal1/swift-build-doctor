@@ -145,6 +145,21 @@ struct PackageGraph {
                 if target.kind != .plugin {
                     module.sources = PackageTargetSources.files(of: target, in: package.manifest, packageDirectory: package.directory)
                 }
+                if let dir = module.directory {
+                    var resPaths = [String]()
+                    for res in target.resources {
+                        let resolved = Paths.join(dir, res.path)
+                        if Paths.isFile(resolved) || Paths.isDirectory(resolved) {
+                            resPaths.append(resolved)
+                        }
+                    }
+                    // Also capture PrivacyInfo.xcprivacy sitting directly inside the target directory.
+                    let privacyManifest = Paths.join(dir, "PrivacyInfo.xcprivacy")
+                    if Paths.isFile(privacyManifest), !resPaths.contains(privacyManifest) {
+                        resPaths.append(privacyManifest)
+                    }
+                    module.resources = resPaths.sorted()
+                }
 
                 let enabledTraits = package.manifest.enabledTraits(requested: requestedTraits[package.identity] ?? [])
                 var dependencies = Set<ModuleDependency>()
@@ -171,6 +186,20 @@ struct PackageGraph {
             }
         }
         return modules
+    }
+
+    /// Targets belonging to `.dynamic` library products across loaded packages.
+    func dynamicTargets() -> Set<ModuleID> {
+        var result = Set<ModuleID>()
+        for package in packages.values {
+            let declared = Set(package.manifest.targets.map(\.name))
+            for product in package.manifest.products where product.isDynamic {
+                for targetName in product.targets where declared.contains(targetName) {
+                    result.insert(ModuleID(package: package.identity, name: targetName))
+                }
+            }
+        }
+        return result
     }
 
     /// The targets of a product, looking first in the preferred packages, in order.

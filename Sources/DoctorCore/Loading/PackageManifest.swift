@@ -21,6 +21,13 @@ struct PackageManifest: Sendable, Equatable {
     struct Product: Sendable, Equatable {
         let name: String
         let targets: [String]
+        let isDynamic: Bool
+
+        init(name: String, targets: [String], isDynamic: Bool = false) {
+            self.name = name
+            self.targets = targets
+            self.isDynamic = isDynamic
+        }
     }
 
     struct TargetDependency: Sendable, Equatable {
@@ -111,7 +118,10 @@ extension PackageManifest {
         dependencies = (root["dependencies"] as? [[String: Any]] ?? []).compactMap(Self.dependency)
         products = (root["products"] as? [[String: Any]] ?? []).compactMap { product in
             guard let name = product["name"] as? String else { return nil }
-            return Product(name: name, targets: product["targets"] as? [String] ?? [])
+            let typeDict = product["type"] as? [String: Any]
+            let libTypes = typeDict?["library"] as? [String] ?? []
+            let isDynamic = libTypes.contains("dynamic")
+            return Product(name: name, targets: product["targets"] as? [String] ?? [], isDynamic: isDynamic)
         }
         targets = (root["targets"] as? [[String: Any]] ?? []).compactMap(Self.target)
         for trait in root["traits"] as? [[String: Any]] ?? [] {

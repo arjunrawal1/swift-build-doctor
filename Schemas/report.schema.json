@@ -22,7 +22,7 @@
     "schemaVersion": { "const": 1 },
     "ok": { "type": "boolean" },
     "version": { "type": "string" },
-    "mode": { "type": "string", "enum": ["full", "diff"] },
+    "mode": { "type": "string", "enum": ["full", "files", "lines", "staged", "changed", "baseline", "diff"] },
     "directory": { "type": ["string", "null"] },
     "schemes": {
       "type": "array",

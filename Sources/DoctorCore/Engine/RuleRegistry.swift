@@ -30,6 +30,7 @@ public struct RuleRegistry: Sendable {
 
     /// The default built-in rule set for the current version of `swift-doctor`.
     public static let `default` = RuleRegistry(rules: [
+        // Pillar 1: Build (11 rules: 9 static + 2 log-calibrated)
         ThirdPartySourceRule(),
         AlwaysRunScriptRule(),
         DebugSettingsRule(),
@@ -41,6 +42,59 @@ public struct RuleRegistry: Sendable {
         DependencyChainRule(),
         SlowTypeCheckRule(),
         FixedOverheadRule(),
+
+        // Pillar 2: Performance (12 rules)
+        ScrollViewEagerListRule(),
+        ForEachNonConstantViewsRule(),
+        AnyViewTypeErasureRule(),
+        ExpensiveAllocInBodyRule(),
+        GeometryReaderOveruseRule(),
+        MainThreadSyncIORule(),
+        LegacyImageContextRule(),
+        ExcessiveDynamicFrameworksRule(),
+        UnthinnedLooseAssetsRule(),
+        ReleaseSizeSettingsRule(),
+        InefficientCollectionChainRule(),
+        AwaitInLoopRule(),
+
+        // Pillar 3: Correctness (11 rules)
+        ObservedObjectInlineInitRule(),
+        ForEachUnstableIDRule(),
+        StateMutationInBodyRule(),
+        OnAppearUnmanagedTaskRule(),
+        BlockingCooperativeThreadRule(),
+        UncheckedSendableMutableStateRule(),
+        ActorReentrancyStaleCheckRule(),
+        UnmanagedObserverTeardownRule(),
+        StrongSelfEscapingCycleRule(),
+        TaskDetachedWithoutReasonRule(),
+        ForceUnwrapProductionRule(),
+
+        // Pillar 4: Architecture (6 rules)
+        UnusedDependencyRule(),
+        OrphanedSourceFileRule(),
+        ExportedImportRule(),
+        GiantViewOrFunctionRule(),
+        GlobalMutableStateRule(),
+        DeprecatedAppleAPIRule(),
+
+        // Pillar 5: Security (8 rules)
+        HardcodedSecretRule(),
+        SensitiveDataInUserDefaultsRule(),
+        WeakKeychainAccessibilityRule(),
+        ATSArbitraryLoadsRule(),
+        InsecureCryptoRule(),
+        SQLStringInterpolationRule(),
+        UnsafeWebViewOrTLSRule(),
+        MissingPrivacyManifestRule(),
+
+        // Pillar 6: Accessibility (6 rules)
+        IconButtonMissingLabelRule(),
+        ImageMissingAccessibilityRule(),
+        TapGestureInsteadOfButtonRule(),
+        FixedFontSizeRule(),
+        HiddenInteractiveControlRule(),
+        UnreducedRepeatingMotionRule(),
     ])
 
     /// Resolves a qualified (`build/third-party-source`) or unambiguous short (`third-party-source`) rule ID.

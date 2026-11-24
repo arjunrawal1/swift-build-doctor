@@ -119,9 +119,19 @@ public struct AnalysisReport: Sendable {
         self.elapsedMilliseconds = elapsedMilliseconds
     }
 
-    /// Exit code according to the configured blocking level and optional `--warning-exit-code`.
-    public func exitCode(blocking: BlockingLevel, warningExitCode: Int? = nil) -> Int32 {
-        let active = diagnostics.filter { !$0.accepted }
+    /// Exit code according to the configured blocking level, CI failure contexts, and optional `--warning-exit-code`.
+    public func exitCode(
+        blocking: BlockingLevel,
+        warningExitCode: Int? = nil,
+        ciContexts: Set<FileContext> = Set(DoctorConfig.SurfacesConfig.defaultContexts)
+    ) -> Int32 {
+        let active = diagnostics.filter { item in
+            guard !item.accepted else { return false }
+            if item.finding.scopeKind == .fileLevel && !ciContexts.contains(item.finding.fileContext) {
+                return false
+            }
+            return true
+        }
         let hasError = active.contains { $0.finding.severity == .error }
         let hasWarning = active.contains { $0.finding.severity == .warn }
 
@@ -153,6 +163,13 @@ public struct AnalysisEngine: Sendable {
         public var today: String
         public var gitHistory: GitHistory?
         public var elapsedMilliseconds: Int
+        public var respectInlineDisables: Bool?
+        public var noCache: Bool
+        public var noParallel: Bool
+        public var cacheDirectory: String?
+        public var maxDurationSeconds: Double?
+        public var gitDiffScope: GitDiffScope?
+        public var lineLevelDiffOnly: Bool
 
         public init(
             categories: Set<Pillar>? = nil,
@@ -165,7 +182,14 @@ public struct AnalysisEngine: Sendable {
             mode: String = "full",
             today: String = DoctorConfig.currentISODate(),
             gitHistory: GitHistory? = nil,
-            elapsedMilliseconds: Int = 0
+            elapsedMilliseconds: Int = 0,
+            respectInlineDisables: Bool? = nil,
+            noCache: Bool = false,
+            noParallel: Bool = false,
+            cacheDirectory: String? = LintCache.defaultDirectory(),
+            maxDurationSeconds: Double? = nil,
+            gitDiffScope: GitDiffScope? = nil,
+            lineLevelDiffOnly: Bool = false
         ) {
             self.categories = categories
             self.includeWarnings = includeWarnings
@@ -178,6 +202,13 @@ public struct AnalysisEngine: Sendable {
             self.today = today
             self.gitHistory = gitHistory
             self.elapsedMilliseconds = elapsedMilliseconds
+            self.respectInlineDisables = respectInlineDisables
+            self.noCache = noCache
+            self.noParallel = noParallel
+            self.cacheDirectory = cacheDirectory
+            self.maxDurationSeconds = maxDurationSeconds
+            self.gitDiffScope = gitDiffScope
+            self.lineLevelDiffOnly = lineLevelDiffOnly
         }
     }
 
@@ -287,12 +318,170 @@ public struct AnalysisEngine: Sendable {
         )
     }
 
+    /// Standalone file-level analysis (used when `--scope files|lines|--staged` runs in a git repo
+    /// that has no XcodeGen spec or `.xcodeproj`, such as a pure SwiftPM package).
+    public func analyzeFiles(
+        root: String,
+        relativePaths: [String],
+        config: DoctorConfig = .defaultConfig,
+        options: Options = Options()
+    ) -> AnalysisReport {
+        let selectedRules = registry.rules.filter { rule in
+            if let filter = options.categories, !filter.contains(rule.metadata.category) {
+                return false
+            }
+            return true
+        }
+
+        var enabledSourceRules = [any SourceRule]()
+        var skippedChecks = [SkippedCheck]()
+        for rule in selectedRules {
+            let setting = config.effectiveSetting(for: rule.metadata, registry: registry)
+            guard setting.severity != nil else { continue }
+            if let sourceRule = rule as? any SourceRule {
+                enabledSourceRules.append(sourceRule)
+            } else {
+                skippedChecks.append(SkippedCheck(
+                    rule: rule.metadata.id,
+                    reason: "skipped in --scope \(options.mode) mode (whole-scheme rule)"
+                ))
+            }
+        }
+
+        let sourceAnalysis = SourceAnalyzer.analyzeFiles(
+            root: root,
+            relativePaths: relativePaths,
+            rules: enabledSourceRules,
+            config: config,
+            options: SourceAnalyzer.Options(
+                noCache: options.noCache,
+                noParallel: options.noParallel,
+                cacheDirectory: options.cacheDirectory,
+                maxDurationSeconds: options.maxDurationSeconds,
+                gitDiffScope: options.gitDiffScope,
+                lineLevelDiffOnly: options.lineLevelDiffOnly
+            )
+        )
+        if sourceAnalysis.timedOut {
+            skippedChecks.append(SkippedCheck(rule: "source-ast", reason: "scan truncated by --max-duration"))
+        }
+
+        let respectInline = options.respectInlineDisables ?? config.respectInlineDisables
+        let cliContexts = Set(config.surfaces.cli.includeContexts ?? DoctorConfig.SurfacesConfig.defaultContexts)
+        var acceptedIDs = Set<String>()
+        var acceptedReasons = [String: String]()
+        var rawFindings = [Finding]()
+
+        for rule in enabledSourceRules {
+            let setting = config.effectiveSetting(for: rule.metadata, registry: registry)
+            guard let effectiveSeverity = setting.severity else { continue }
+            let overridden = isSeverityOverridden(for: rule.metadata, config: config)
+            for var finding in sourceAnalysis.findingsByRule[rule.metadata.id] ?? [] {
+                if overridden { finding.severity = effectiveSeverity }
+                if !cliContexts.contains(finding.fileContext) { continue }
+                if config.isIgnoredByScope(finding: finding, projectRoot: root, registry: registry) { continue }
+                if !options.includeWarnings && finding.severity == .warn { continue }
+                if respectInline, let reason = sourceAnalysis.inlineSuppressedReasons[finding.id] {
+                    acceptedIDs.insert(finding.id)
+                    acceptedReasons[finding.id] = reason
+                } else if let entry = config.acceptedEntry(for: finding, today: options.today) {
+                    acceptedIDs.insert(finding.id)
+                    if let reason = entry.reason { acceptedReasons[finding.id] = reason }
+                }
+                rawFindings.append(finding)
+            }
+        }
+
+        let annotated = sortFindings(rawFindings.map { finding in
+            AnnotatedFinding(
+                scheme: "files",
+                finding: finding,
+                accepted: acceptedIDs.contains(finding.id),
+                acceptedReason: acceptedReasons[finding.id]
+            )
+        })
+
+        let active = annotated.filter { !$0.accepted }
+        let errorCount = active.filter { $0.finding.severity == .error }.count
+        let warningCount = active.filter { $0.finding.severity == .warn }.count
+        let affectedFiles = Set(active.compactMap(\.finding.filePath))
+        var byCategory = [Pillar: ReportSummary.CategoryCounts]()
+        for pillar in Pillar.allCases {
+            let pf = active.filter { $0.finding.category == pillar }
+            if !pf.isEmpty {
+                byCategory[pillar] = ReportSummary.CategoryCounts(
+                    errors: pf.filter { $0.finding.severity == .error }.count,
+                    warnings: pf.filter { $0.finding.severity == .warn }.count
+                )
+            }
+        }
+
+        let summary = ReportSummary(
+            errorCount: errorCount,
+            warningCount: warningCount,
+            affectedFileCount: affectedFiles.count,
+            totalDiagnosticCount: active.count,
+            scoredCount: 0,
+            notScoredCount: active.count,
+            acceptedCount: annotated.count - active.count,
+            score: nil,
+            scoreLabel: nil,
+            byCategory: byCategory
+        )
+
+        return AnalysisReport(
+            directory: root,
+            projectName: URL(fileURLWithPath: root).lastPathComponent,
+            mode: options.mode,
+            schemes: [],
+            diagnostics: annotated,
+            summary: summary,
+            complete: false,
+            skippedChecks: skippedChecks,
+            elapsedMilliseconds: options.elapsedMilliseconds
+        )
+    }
+
     private func analyzeScheme(
         model: BuildModel,
         summary: ScopeSummary,
         config: DoctorConfig,
         options: Options
     ) -> SchemeAnalysis {
+        let isFileScopedDiff = options.gitDiffScope != nil
+
+        let selectedRules = registry.rules.filter { rule in
+            if let filter = options.categories, !filter.contains(rule.metadata.category) {
+                return false
+            }
+            return true
+        }
+
+        // Collect all enabled SourceRules so we can parse every first-party Swift file ONCE in parallel.
+        var enabledSourceRules = [any SourceRule]()
+        for rule in selectedRules {
+            let setting = config.effectiveSetting(for: rule.metadata, registry: registry)
+            guard setting.severity != nil else { continue }
+            if let sourceRule = rule as? any SourceRule {
+                enabledSourceRules.append(sourceRule)
+            }
+        }
+
+        let sourceAnalysis = SourceAnalyzer.analyze(
+            model: model,
+            summary: summary,
+            rules: enabledSourceRules,
+            config: config,
+            options: SourceAnalyzer.Options(
+                noCache: options.noCache,
+                noParallel: options.noParallel,
+                cacheDirectory: options.cacheDirectory,
+                maxDurationSeconds: options.maxDurationSeconds,
+                gitDiffScope: options.gitDiffScope,
+                lineLevelDiffOnly: options.lineLevelDiffOnly
+            )
+        )
+
         let context = RuleContext(
             model: model,
             summary: summary,
@@ -301,19 +490,21 @@ public struct AnalysisEngine: Sendable {
             buildLog: options.buildLog,
             incrementalLog: options.incrementalLog,
             gitHistory: options.gitHistory,
-            online: options.online
+            online: options.online,
+            sourceAnalysis: sourceAnalysis
         )
 
         var rawFindings = [Finding]()
         var skippedChecks = [SkippedCheck]()
         var activePillarsSet = Set<Pillar>()
 
-        let selectedRules = registry.rules.filter { rule in
-            if let filter = options.categories, !filter.contains(rule.metadata.category) {
-                return false
-            }
-            return true
+        if sourceAnalysis.timedOut {
+            skippedChecks.append(SkippedCheck(rule: "source-ast", reason: "scan truncated by --max-duration"))
         }
+
+        let cliContexts = Set(config.surfaces.cli.includeContexts ?? DoctorConfig.SurfacesConfig.defaultContexts)
+        let ciContexts = Set(config.surfaces.ciFailure.includeContexts ?? DoctorConfig.SurfacesConfig.defaultContexts)
+        let visibleContexts = cliContexts.union(ciContexts)
 
         for rule in selectedRules {
             let setting = config.effectiveSetting(for: rule.metadata, registry: registry)
@@ -326,6 +517,15 @@ public struct AnalysisEngine: Sendable {
             }
             activePillarsSet.insert(rule.metadata.category)
 
+            // In `--scope files|lines|--staged`, whole-scheme rules are skipped and listed in skippedChecks.
+            if isFileScopedDiff && rule.metadata.scopeSupport == .wholeScheme {
+                skippedChecks.append(SkippedCheck(
+                    rule: rule.metadata.id,
+                    reason: "skipped in --scope \(options.mode) mode (whole-scheme rule)"
+                ))
+                continue
+            }
+
             let output = rule.run(context: context)
             if let reason = output.skippedReason {
                 skippedChecks.append(SkippedCheck(rule: rule.metadata.id, reason: reason))
@@ -336,6 +536,10 @@ public struct AnalysisEngine: Sendable {
                 // Respect explicit config severity overrides (e.g., promoting warn -> error or vice versa).
                 if ruleOverridden {
                     finding.severity = effectiveSeverity
+                }
+                // Exclude non-production file contexts (test, preview, generated) unless enabled via surfaces.
+                if finding.scopeKind == .fileLevel && !visibleContexts.contains(finding.fileContext) {
+                    continue
                 }
                 if config.isIgnoredByScope(finding: finding, projectRoot: model.root, registry: registry) {
                     continue
@@ -360,11 +564,15 @@ public struct AnalysisEngine: Sendable {
             }
         }
 
-        // Identify accepted findings (non-expired entries in ignore.findings).
+        // Identify accepted findings (non-expired entries in ignore.findings + inline disable comments).
+        let respectInline = options.respectInlineDisables ?? config.respectInlineDisables
         var acceptedIDs = Set<String>()
         var acceptedReasons = [String: String]()
         for finding in rawFindings {
-            if let entry = config.acceptedEntry(for: finding, today: options.today) {
+            if respectInline, let inlineReason = sourceAnalysis.inlineSuppressedReasons[finding.id] {
+                acceptedIDs.insert(finding.id)
+                acceptedReasons[finding.id] = inlineReason
+            } else if let entry = config.acceptedEntry(for: finding, today: options.today) {
                 acceptedIDs.insert(finding.id)
                 if let reason = entry.reason {
                     acceptedReasons[finding.id] = reason
@@ -373,7 +581,7 @@ public struct AnalysisEngine: Sendable {
         }
 
         // Determine if score should be omitted (partial run or missing remote checkouts in static mode).
-        let isPartialRun = options.categories != nil || !options.includeWarnings || options.mode != "full"
+        let isPartialRun = options.categories != nil || !options.includeWarnings || options.mode != "full" || isFileScopedDiff
         let missingThirdParty = summary.missingPackages
         let missingCheckouts = !missingThirdParty.isEmpty
 
@@ -396,12 +604,23 @@ public struct AnalysisEngine: Sendable {
         // Always compute score impacts (even on partial runs, we only suppress the headline score,
         // or attach impacts so worst-first sorting stays consistent).
         let activePillars = Pillar.allCases.filter { activePillarsSet.contains($0) }
+        let resolvedActive = activePillars.isEmpty ? registry.registeredPillars : activePillars
+        // Accessibility is marked notApplicable when the scheme has no SwiftUI or UIKit code.
+        var applicablePillars = Set(resolvedActive)
+        if !sourceAnalysis.hasUIFramework {
+            applicablePillars.remove(.accessibility)
+        }
+        let productionCount = sourceAnalysis.fileContexts.values.filter { $0 == .production }.count
+        let effectiveProductionFiles = productionCount > 0 ? productionCount : summary.productionSwiftFiles
+
         let scorerInput = HealthScorer.Input(
-            activePillars: activePillars.isEmpty ? registry.registeredPillars : activePillars,
+            activePillars: resolvedActive,
+            applicablePillars: applicablePillars,
             basis: options.basis,
             calibration: options.calibration,
-            productionSwiftFiles: summary.productionSwiftFiles,
-            acceptedFindingIDs: acceptedIDs
+            productionSwiftFiles: effectiveProductionFiles,
+            acceptedFindingIDs: acceptedIDs,
+            scoredFileContexts: ciContexts
         )
         let scored = HealthScorer.score(findings: rawFindings, input: scorerInput)
 

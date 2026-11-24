@@ -79,31 +79,42 @@ public struct DoctorConfig: Sendable, Equatable {
         public var maxFindings: Int?
         public var showWarnings: Bool?
         public var includeAccepted: Bool?
+        public var includeContexts: [FileContext]?
 
-        public init(maxFindings: Int? = nil, showWarnings: Bool? = nil, includeAccepted: Bool? = nil) {
+        public init(
+            maxFindings: Int? = nil,
+            showWarnings: Bool? = nil,
+            includeAccepted: Bool? = nil,
+            includeContexts: [FileContext]? = nil
+        ) {
             self.maxFindings = maxFindings
             self.showWarnings = showWarnings
             self.includeAccepted = includeAccepted
+            self.includeContexts = includeContexts
         }
     }
 
     public struct CIFailureSurface: Sendable, Equatable {
         public var blockOn: BlockingLevel?
+        public var includeContexts: [FileContext]?
 
-        public init(blockOn: BlockingLevel? = nil) {
+        public init(blockOn: BlockingLevel? = nil, includeContexts: [FileContext]? = nil) {
             self.blockOn = blockOn
+            self.includeContexts = includeContexts
         }
     }
 
     public struct SurfacesConfig: Sendable, Equatable {
+        public static let defaultContexts: [FileContext] = [.production, .project]
+
         public var cli: SurfaceDisplay
         public var prComment: SurfaceDisplay
         public var ciFailure: CIFailureSurface
 
         public init(
-            cli: SurfaceDisplay = SurfaceDisplay(maxFindings: 3, showWarnings: true, includeAccepted: false),
-            prComment: SurfaceDisplay = SurfaceDisplay(maxFindings: 10, showWarnings: true, includeAccepted: false),
-            ciFailure: CIFailureSurface = CIFailureSurface(blockOn: .error)
+            cli: SurfaceDisplay = SurfaceDisplay(maxFindings: 3, showWarnings: true, includeAccepted: false, includeContexts: defaultContexts),
+            prComment: SurfaceDisplay = SurfaceDisplay(maxFindings: 10, showWarnings: true, includeAccepted: false, includeContexts: defaultContexts),
+            ciFailure: CIFailureSurface = CIFailureSurface(blockOn: .error, includeContexts: defaultContexts)
         ) {
             self.cli = cli
             self.prComment = prComment
@@ -127,8 +138,8 @@ public struct DoctorConfig: Sendable, Equatable {
             oversizedModuleShare: Double = 0.08,
             oversizedModuleMinLines: Int = 2000,
             maxDynamicFrameworks: Int = 6,
-            looseAssetMaxBytes: Int = 2_097_152,
-            giantViewLines: Int = 250,
+            looseAssetMaxBytes: Int = 51_200,
+            giantViewLines: Int = 120,
             highComplexity: Int = 15,
             generatedCodeMinLines: Int = 5000,
             thirdPartyMinShare: Double = 0.01
@@ -268,8 +279,9 @@ public struct DoctorConfig: Sendable, Equatable {
             config.warnings = warnings
         }
         if let scope = try optionalString(root, "scope", path: sourcePath) {
-            guard scope == "all" || scope == "diff" else {
-                throw ConfigError.invalidValue(path: sourcePath, key: "scope", detail: "expected all or diff")
+            let validScopes: Set<String> = ["full", "files", "changed", "lines", "all", "diff"]
+            guard validScopes.contains(scope) else {
+                throw ConfigError.invalidValue(path: sourcePath, key: "scope", detail: "expected full, files, changed, lines, all, or diff")
             }
             config.scope = scope
         }
@@ -323,7 +335,25 @@ public struct DoctorConfig: Sendable, Equatable {
                         throw ConfigError.invalidValue(path: sourcePath, key: "ignore.overrides[\(index)]", detail: "expected object")
                     }
                     let files = try optionalStringArray(item, "files", path: sourcePath) ?? []
-                    let rules = try optionalStringArray(item, "rules", path: sourcePath) ?? []
+                    let rules: [String]
+                    if let arr = (try? optionalStringArray(item, "rules", path: sourcePath)) ?? nil {
+                        rules = arr
+                    } else if let rulesObj = try optionalObject(item, "rules", path: sourcePath) {
+                        var disabled = [String]()
+                        for (ruleKey, settingNode) in rulesObj {
+                            guard case let .string(rawSetting) = settingNode,
+                                  let setting = RuleSetting(rawValue: rawSetting.lowercased())
+                            else {
+                                throw ConfigError.invalidValue(path: sourcePath, key: "ignore.overrides[\(index)].rules.\(ruleKey)", detail: "expected off, warn, or error")
+                            }
+                            if setting == .off {
+                                disabled.append(ruleKey)
+                            }
+                        }
+                        rules = disabled.sorted()
+                    } else {
+                        rules = []
+                    }
                     if files.isEmpty || rules.isEmpty {
                         throw ConfigError.invalidValue(
                             path: sourcePath,
@@ -377,6 +407,9 @@ public struct DoctorConfig: Sendable, Equatable {
                         throw ConfigError.invalidValue(path: sourcePath, key: "surfaces.ciFailure.blockOn", detail: "expected error, warning, or none")
                     }
                     config.surfaces.ciFailure.blockOn = level
+                }
+                if let contexts = try parseFileContexts(ciDict, key: "includeContexts", path: sourcePath) {
+                    config.surfaces.ciFailure.includeContexts = contexts
                 }
             }
         }
@@ -519,8 +552,25 @@ public struct DoctorConfig: Sendable, Equatable {
         SurfaceDisplay(
             maxFindings: try optionalInt(dict, "maxFindings", path: path) ?? fallback.maxFindings,
             showWarnings: try optionalBool(dict, "showWarnings", path: path) ?? fallback.showWarnings,
-            includeAccepted: try optionalBool(dict, "includeAccepted", path: path) ?? fallback.includeAccepted
+            includeAccepted: try optionalBool(dict, "includeAccepted", path: path) ?? fallback.includeAccepted,
+            includeContexts: try parseFileContexts(dict, key: "includeContexts", path: path) ?? fallback.includeContexts
         )
+    }
+
+    private static func parseFileContexts(
+        _ dict: [String: JSONC.Node],
+        key: String,
+        path: String?
+    ) throws -> [FileContext]? {
+        guard let rawList = try optionalStringArray(dict, key, path: path) else { return nil }
+        var result = [FileContext]()
+        for item in rawList {
+            guard let ctx = FileContext(rawValue: item.lowercased()) else {
+                throw ConfigError.invalidValue(path: path, key: key, detail: "unknown fileContext '\(item)'")
+            }
+            result.append(ctx)
+        }
+        return result
     }
 
     private static func isValidISODate(_ value: String) -> Bool {

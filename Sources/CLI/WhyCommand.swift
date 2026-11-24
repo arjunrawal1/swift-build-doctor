@@ -5,16 +5,17 @@ import Foundation
 struct WhyCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "why",
-        abstract: "Show full evidence, scoring math, and step-by-step fix guidance for one finding.",
+        abstract: "Show full evidence, source code frame, scoring math, and step-by-step fix guidance for one finding.",
         discussion: """
         Examples:
           swift-doctor why 1 ./MyApp --scheme App
+          swift-doctor why Sources/App/FeedView.swift:42 ./MyApp --scheme App
           swift-doctor why build/third-party-source::lottie-ios ./MyApp
           swift-doctor why build/debug-settings::only-active-arch --json
         """
     )
 
-    @Argument(help: "Finding ID, fingerprint prefix, or 1-based rank index from the report.")
+    @Argument(help: "File:line location (e.g. Sources/App/View.swift:42), finding ID, fingerprint prefix, or 1-based rank index.")
     var identifier: String
 
     @Argument(help: "Repository directory, XcodeGen spec, or .xcodeproj path.")
@@ -74,6 +75,16 @@ struct WhyCommand: ParsableCommand {
             let match: AnnotatedFinding?
             if let rank = Int(identifier), rank >= 1, rank <= active.count {
                 match = active[rank - 1]
+            } else if let (filePart, lineNum) = Self.parseFileLine(identifier) {
+                match = report.diagnostics.first { item in
+                    guard let path = item.finding.filePath, let line = item.finding.line else { return false }
+                    let end = item.finding.endLine ?? line
+                    let pathMatches = path == filePart || path.hasSuffix("/" + filePart)
+                    return pathMatches && lineNum >= line && lineNum <= end
+                } ?? report.diagnostics.first { item in
+                    guard let path = item.finding.filePath, let line = item.finding.line else { return false }
+                    return (path == filePart || path.hasSuffix("/" + filePart)) && abs(line - lineNum) <= 2
+                }
             } else {
                 match = report.diagnostics.first {
                     $0.finding.id == identifier
@@ -102,6 +113,18 @@ struct WhyCommand: ParsableCommand {
             }
             print("")
             print(f.message)
+            if let filePath = f.filePath, let line = f.line,
+               let frame = CodeFrameRenderer.render(
+                   filePath: filePath,
+                   line: line,
+                   column: f.column,
+                   endLine: f.endLine,
+                   projectRoot: model.root
+               )
+            {
+                print("")
+                print(frame)
+            }
             print("")
             if let impact = f.scoreImpact {
                 print("Score impact: -\(String(format: "%.1f", impact.headlinePoints)) headline pts (-\(String(format: "%.1f", impact.pillarPoints)) pillar pts, confidence factor \(String(format: "%.1f", impact.confidenceFactor)))")
@@ -134,5 +157,17 @@ struct WhyCommand: ParsableCommand {
             print("error: \(error.message)", to: &stderr)
             throw ExitCode(1)
         }
+    }
+
+    static func parseFileLine(_ input: String) -> (file: String, line: Int)? {
+        guard !input.contains("::"), let colon = input.lastIndex(of: ":") else {
+            return nil
+        }
+        let filePart = String(input[..<colon])
+        let linePart = String(input[input.index(after: colon)...])
+        guard !filePart.isEmpty, let lineNum = Int(linePart), lineNum >= 1 else {
+            return nil
+        }
+        return (filePart, lineNum)
     }
 }

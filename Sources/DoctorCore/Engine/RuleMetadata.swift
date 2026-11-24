@@ -205,6 +205,8 @@ public struct RuleContext: Sendable {
     public let gitHistory: GitHistory?
     public let online: Bool
     public let environment: [String: String]
+    /// Precomputed single-pass Swift source/AST analysis for the scheme, when run through `AnalysisEngine`.
+    public let sourceAnalysis: SourceAnalysisResult?
 
     public init(
         model: BuildModel,
@@ -215,7 +217,8 @@ public struct RuleContext: Sendable {
         incrementalLog: XcodeBuildLog? = nil,
         gitHistory: GitHistory? = nil,
         online: Bool = false,
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        sourceAnalysis: SourceAnalysisResult? = nil
     ) {
         self.model = model
         self.summary = summary
@@ -226,6 +229,7 @@ public struct RuleContext: Sendable {
         self.gitHistory = gitHistory
         self.online = online
         self.environment = environment
+        self.sourceAnalysis = sourceAnalysis
     }
 }
 

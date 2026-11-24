@@ -25,6 +25,8 @@ struct ProjectContents {
     var packages: [ProjectPackageReference] = []
     var diagnostics: [Diagnostic] = []
     var projectBuildSettings: [String: String] = [:]
+    var releaseProjectBuildSettings: [String: String] = [:]
+    var dynamicModules: Set<ModuleID> = []
 }
 
 /// Reads targets, sources, dependencies and schemes from an `XcodeProj`, whether it was read
@@ -57,6 +59,8 @@ struct XcodeProjectReader {
 
         let projectSettings = SettingsLayer(configurationList: project.buildConfigurationList, configuration: configuration, sourceRoot: sourceRoot)
         contents.projectBuildSettings = projectSettings.allSettings()
+        let releaseProjectSettings = SettingsLayer(exactConfigurationList: project.buildConfigurationList, configuration: "Release", sourceRoot: sourceRoot)
+        contents.releaseProjectBuildSettings = releaseProjectSettings?.allSettings() ?? [:]
 
         for target in targets {
             let id = ModuleID.project(target.name)
@@ -69,13 +73,43 @@ struct XcodeProjectReader {
                 mergedSettings[key] = value
             }
 
+            var mergedReleaseSettings = contents.releaseProjectBuildSettings
+            if let releaseTargetSettings = SettingsLayer(exactConfigurationList: target.buildConfigurationList, configuration: "Release", sourceRoot: sourceRoot) {
+                for (key, value) in releaseTargetSettings.allSettings() {
+                    mergedReleaseSettings[key] = value
+                }
+            }
+
+            let targetKind = Self.kind(of: target)
+            let machOType = mergedSettings["MACH_O_TYPE"]?.lowercased() ?? ""
+            if (targetKind == .framework || targetKind == .dynamicLibrary) && machOType != "staticlib" {
+                contents.dynamicModules.insert(id)
+            }
+
+            let resolvedInfoPlist: String? = {
+                guard let raw = mergedSettings["INFOPLIST_FILE"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !raw.isEmpty
+                else { return nil }
+                let cleaned = raw
+                    .replacingOccurrences(of: "$(SRCROOT)/", with: "")
+                    .replacingOccurrences(of: "${SRCROOT}/", with: "")
+                    .replacingOccurrences(of: "$(PROJECT_DIR)/", with: "")
+                    .replacingOccurrences(of: "${PROJECT_DIR}/", with: "")
+                let candidate = cleaned.hasPrefix("/") ? Paths.normalize(cleaned) : Paths.join(sourceRoot.string, cleaned)
+                return Paths.isFile(candidate) ? candidate : nil
+            }()
+
             var module = Module(
                 id: id,
                 origin: .project,
-                kind: Self.kind(of: target),
+                kind: targetKind,
                 platform: platform,
                 buildSettings: mergedSettings,
-                scriptPhases: Self.scriptPhases(of: target)
+                releaseBuildSettings: mergedReleaseSettings,
+                scriptPhases: Self.scriptPhases(of: target),
+                resources: resources(of: target),
+                embeddedFrameworks: embeddedFrameworks(of: target),
+                infoPlistPath: resolvedInfoPlist
             )
             module.sources = sources(of: target, platform: platform, diagnostics: &contents.diagnostics)
 
@@ -190,6 +224,63 @@ struct XcodeProjectReader {
         }
 
         return files.sorted()
+    }
+
+    private func resources(of target: PBXTarget) -> [String] {
+        var paths = Set<String>()
+        if let phase = try? target.resourcesBuildPhase() {
+            for buildFile in phase.files ?? [] {
+                guard let element = buildFile.file,
+                      let fullPath = try? element.fullPath(sourceRoot: sourceRoot)
+                else { continue }
+                let normalized = Paths.normalize(fullPath.string)
+                if Paths.isFile(normalized) || Paths.isDirectory(normalized) {
+                    paths.insert(normalized)
+                }
+            }
+        }
+        for group in target.fileSystemSynchronizedGroups ?? [] {
+            guard let directory = try? group.fullPath(sourceRoot: sourceRoot) else { continue }
+            let dirPath = Paths.normalize(directory.string)
+            guard let enumerator = FileManager.default.enumerator(atPath: dirPath) else { continue }
+            while let rel = enumerator.nextObject() as? String {
+                let lower = rel.lowercased()
+                if lower.hasSuffix(".xcassets") {
+                    paths.insert(Paths.join(dirPath, rel))
+                    enumerator.skipDescendants()
+                    continue
+                }
+                if lower.hasSuffix(".png") || lower.hasSuffix(".jpg") || lower.hasSuffix(".jpeg")
+                    || lower.hasSuffix(".xcprivacy") || lower.hasSuffix(".plist")
+                {
+                    let full = Paths.join(dirPath, rel)
+                    if Paths.isFile(full) {
+                        paths.insert(full)
+                    }
+                }
+            }
+        }
+        return paths.sorted()
+    }
+
+    private func embeddedFrameworks(of target: PBXTarget) -> [String] {
+        var names = Set<String>()
+        for case let phase as PBXCopyFilesBuildPhase in target.buildPhases {
+            let isFrameworksPhase = phase.dstSubfolderSpec == .frameworks
+                || (phase.name?.lowercased().contains("embed framework") ?? false)
+            guard isFrameworksPhase else { continue }
+            for buildFile in phase.files ?? [] {
+                if let product = buildFile.product {
+                    names.insert(product.productName)
+                } else if let file = buildFile.file, let raw = file.path ?? file.name {
+                    let base = URL(fileURLWithPath: raw).deletingPathExtension().lastPathComponent
+                    if !base.isEmpty {
+                        names.insert(base)
+                    }
+                }
+            }
+        }
+        return names.sorted()
     }
 
     private func assignParents(in group: PBXGroup) {
@@ -387,6 +478,28 @@ struct XcodeProjectReader {
 struct SettingsLayer {
     private let settings: BuildSettings
     private let configFile: [String: String]
+
+    init?(exactConfigurationList configurationList: XCConfigurationList?, configuration: String, sourceRoot: Path) {
+        let configurations = configurationList?.buildConfigurations ?? []
+        guard let selected = configurations.first(where: { $0.name == configuration })
+            ?? configurations.first(where: { $0.name.lowercased() == configuration.lowercased() })
+        else {
+            return nil
+        }
+        settings = selected.buildSettings
+
+        var fromFile = [String: String]()
+        if let reference = selected.baseConfiguration,
+           let path = try? reference.fullPath(sourceRoot: sourceRoot),
+           let config = try? XCConfig(path: path) {
+            for (key, value) in config.flattenedBuildSettings() {
+                if let text = value.stringValue ?? value.arrayValue?.joined(separator: " ") {
+                    fromFile[key] = text
+                }
+            }
+        }
+        configFile = fromFile
+    }
 
     init(configurationList: XCConfigurationList?, configuration: String, sourceRoot: Path) {
         let configurations = configurationList?.buildConfigurations ?? []

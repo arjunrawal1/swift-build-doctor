@@ -106,6 +106,7 @@ public enum HealthScorer {
         public let calibration: BuildCalibration
         public let productionSwiftFiles: Int
         public let acceptedFindingIDs: Set<String>
+        public let scoredFileContexts: Set<FileContext>
         public let coreCount: Int
 
         public init(
@@ -115,6 +116,7 @@ public enum HealthScorer {
             calibration: BuildCalibration = BuildCalibration(),
             productionSwiftFiles: Int,
             acceptedFindingIDs: Set<String> = [],
+            scoredFileContexts: Set<FileContext> = [.production, .project],
             coreCount: Int = ProcessInfo.processInfo.processorCount
         ) {
             self.activePillars = activePillars
@@ -123,6 +125,7 @@ public enum HealthScorer {
             self.calibration = calibration
             self.productionSwiftFiles = productionSwiftFiles
             self.acceptedFindingIDs = acceptedFindingIDs
+            self.scoredFileContexts = scoredFileContexts
             self.coreCount = max(coreCount, 1)
         }
     }
@@ -233,6 +236,7 @@ public enum HealthScorer {
                     findings: &findings,
                     weight: weight,
                     productionSwiftFiles: input.productionSwiftFiles,
+                    scoredFileContexts: input.scoredFileContexts,
                     attachImpacts: attachImpacts
                 )
                 pillarScores[pillar] = cqResult.pillarScore
@@ -436,6 +440,7 @@ public enum HealthScorer {
         findings: inout [Finding],
         weight: Double,
         productionSwiftFiles: Int,
+        scoredFileContexts: Set<FileContext>,
         attachImpacts: Bool
     ) -> (pillarScore: PillarScore, exactScore: Double) {
         let sEff = max(Double(productionSwiftFiles), 20.0)
@@ -448,8 +453,8 @@ public enum HealthScorer {
             guard f.category == pillar else { continue }
             guard f.notScoredReason == nil else { continue }
             guard f.confidence.scoreFactor > 0 else { continue }
-            // Exclude test, preview, and generated files from code-quality pillar scores.
-            if f.scopeKind == .fileLevel && f.fileContext != .production {
+            // Exclude non-production file contexts (test, preview, generated) unless configured via surfaces.
+            if f.scopeKind == .fileLevel && !scoredFileContexts.contains(f.fileContext) {
                 continue
             }
             indicesByRule[f.rule, default: []].append(idx)

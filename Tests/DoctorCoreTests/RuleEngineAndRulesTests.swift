@@ -53,20 +53,30 @@ import TestSupport
 
     // MARK: - RuleRegistry
 
-    @Test func registryRegistersAllElevenBuildRulesAndResolvesShortIDs() {
+    @Test func registryRegistersAllFiftyFourRulesAcrossSixPillarsAndResolvesShortIDs() {
         let registry = RuleRegistry.default
-        #expect(registry.rules.count == 11)
-        #expect(registry.registeredPillars == [.build])
+        #expect(registry.rules.count == 54)
+        #expect(registry.registeredPillars == Pillar.allCases)
+        #expect(registry.filtered(category: .build).count == 11)
+        #expect(registry.filtered(category: .performance).count == 12)
+        #expect(registry.filtered(category: .correctness).count == 11)
+        #expect(registry.filtered(category: .architecture).count == 6)
+        #expect(registry.filtered(category: .security).count == 8)
+        #expect(registry.filtered(category: .accessibility).count == 6)
+
         #expect(registry.resolveRuleID("third-party-source") == "build/third-party-source")
         #expect(registry.resolveRuleID("build/always-run-script") == "build/always-run-script")
         #expect(registry.resolveRuleID("slow-type-check") == "build/slow-type-check")
         #expect(registry.resolveRuleID("fixed-overhead") == "build/fixed-overhead")
+        #expect(registry.resolveRuleID("observed-object-inline-init") == "correctness/observed-object-inline-init")
+        #expect(registry.resolveRuleID("hardcoded-secret") == "security/hardcoded-secret")
+        #expect(registry.resolveRuleID("icon-button-missing-label") == "accessibility/icon-button-missing-label")
         #expect(registry.resolveRuleID("nonexistent") == nil)
 
         let spmRules = registry.filtered(category: .build, tag: "spm")
         #expect(spmRules.contains { $0.metadata.id == "build/third-party-source" })
         #expect(spmRules.contains { $0.metadata.id == "build/macro-toolchain" })
-        #expect(registry.filtered(category: .security).isEmpty)
+        #expect(registry.filtered(category: .security).count == 8)
     }
 
     // MARK: - build/third-party-source

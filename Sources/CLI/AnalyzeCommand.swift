@@ -87,10 +87,25 @@ struct AnalyzeCommand: ParsableCommand {
     @Option(name: .long, help: "Require a specific Build measurement basis (static, log, or measured).")
     var basis: BuildBasis?
 
-    @Flag(name: .long, help: "Bypass the on-disk SwiftPM manifest cache.")
+    @Option(name: .long, help: "Scan scope: full (default), files (changed Swift files), or lines (changed lines only).")
+    var scope: String?
+
+    @Option(name: .long, help: ArgumentHelp("Git base ref for --scope files|lines (e.g. origin/main).", valueName: "ref"))
+    var base: String?
+
+    @Flag(name: .long, help: "Scan only staged Swift files from the git index (file-level rules only).")
+    var staged = false
+
+    @Flag(name: .long, help: "Include untracked Swift files when using --scope files|lines.")
+    var includeUntracked = false
+
+    @Flag(name: .long, help: "Ignore inline // swift-doctor-disable comments during analysis.")
+    var noRespectInlineDisables = false
+
+    @Flag(name: .long, help: "Bypass the on-disk SwiftPM manifest and lint caches.")
     var noCache = false
 
-    @Flag(name: .long, help: "Disable parallel file/manifest loading for debugging.")
+    @Flag(name: .long, help: "Disable parallel file/manifest loading and AST parsing.")
     var noParallel = false
 
     @Option(name: .long, help: ArgumentHelp("Optional soft wall-clock duration budget in seconds.", valueName: "seconds"))
@@ -188,19 +203,30 @@ struct AnalyzeCommand: ParsableCommand {
             let effectiveWarnings = warnings ?? config.warnings
             let effectiveBlocking = blocking ?? config.blocking
             let effectiveVerbose = verbose || config.verbose
+            let effectiveRespectInline = noRespectInlineDisables ? false : config.respectInlineDisables
 
-            var loaderOptions = ModelLoader.Options(root: effectiveRoot)
-            loaderOptions.project = effectiveProject
-            loaderOptions.configuration = effectiveConfigName
-            loaderOptions.checkouts = checkouts.map { Paths.absolute($0) }
-            loaderOptions.fetch = fetch
-            loaderOptions.noCache = noCache
-            loaderOptions.noParallel = noParallel
+            let rawScope = (scope ?? (staged ? "staged" : config.scope)).lowercased()
+            let effectiveMode: String
+            switch rawScope {
+            case "all", "full": effectiveMode = staged ? "staged" : "full"
+            case "files": effectiveMode = staged ? "staged" : "files"
+            case "lines": effectiveMode = "lines"
+            case "staged": effectiveMode = "staged"
+            case "changed", "diff": effectiveMode = "files"
+            default:
+                throw DoctorError("Unknown --scope '\(rawScope)'. Valid scopes: full, files, lines.")
+            }
 
-            let model = try ModelLoader.load(loaderOptions)
-            let chosenSchemes = try resolveSchemes(model: model, config: config, emitJSON: emitJSON)
+            let isDiffScoped = staged || effectiveMode == "files" || effectiveMode == "lines" || effectiveMode == "staged"
+            let gitDiffScope: GitDiffScope? = isDiffScoped
+                ? try GitDiffScope.compute(
+                    root: effectiveRoot,
+                    staged: staged || effectiveMode == "staged",
+                    base: base,
+                    includeUntracked: includeUntracked
+                )
+                : nil
 
-            let gitHistory = GitHistory.load(root: model.root)
             let calibration: BuildCalibration
             if let parsedBuildLog {
                 calibration = parsedBuildLog.calibration(
@@ -215,14 +241,20 @@ struct AnalyzeCommand: ParsableCommand {
                 )
             }
 
-            let elapsedBeforeEngine = Int(Date().timeIntervalSince(startTime) * 1000.0)
             let engine = AnalysisEngine(registry: .default)
-            var report = try engine.analyze(
-                model: model,
-                schemes: chosenSchemes,
-                configuration: effectiveConfigName,
-                config: config,
-                options: AnalysisEngine.Options(
+            let ciContexts = Set(config.surfaces.ciFailure.includeContexts ?? DoctorConfig.SurfacesConfig.defaultContexts)
+
+            var loaderOptions = ModelLoader.Options(root: effectiveRoot)
+            loaderOptions.project = effectiveProject
+            loaderOptions.configuration = effectiveConfigName
+            loaderOptions.checkouts = checkouts.map { Paths.absolute($0) }
+            loaderOptions.fetch = fetch
+            loaderOptions.noCache = noCache
+            loaderOptions.noParallel = noParallel
+
+            var report: AnalysisReport
+            if isDiffScoped {
+                let engineOptions = AnalysisEngine.Options(
                     categories: categoryFilter,
                     includeWarnings: effectiveWarnings,
                     basis: actualBasis,
@@ -230,11 +262,63 @@ struct AnalyzeCommand: ParsableCommand {
                     buildLog: parsedBuildLog,
                     incrementalLog: parsedIncrementalLog,
                     online: online,
-                    mode: "full",
-                    gitHistory: gitHistory,
-                    elapsedMilliseconds: max(elapsedBeforeEngine, 1)
+                    mode: effectiveMode,
+                    gitHistory: nil,
+                    elapsedMilliseconds: max(Int(Date().timeIntervalSince(startTime) * 1000.0), 1),
+                    respectInlineDisables: effectiveRespectInline,
+                    noCache: noCache,
+                    noParallel: noParallel,
+                    maxDurationSeconds: maxDuration,
+                    gitDiffScope: gitDiffScope,
+                    lineLevelDiffOnly: effectiveMode == "lines"
                 )
-            )
+                if let model = try? ModelLoader.load(loaderOptions),
+                   let chosenSchemes = try? resolveSchemes(model: model, config: config, emitJSON: emitJSON)
+                {
+                    report = try engine.analyze(
+                        model: model,
+                        schemes: chosenSchemes,
+                        configuration: effectiveConfigName,
+                        config: config,
+                        options: engineOptions
+                    )
+                } else {
+                    let changedPaths = Array(gitDiffScope?.changedFiles ?? []).sorted()
+                    report = engine.analyzeFiles(
+                        root: effectiveRoot,
+                        relativePaths: changedPaths,
+                        config: config,
+                        options: engineOptions
+                    )
+                }
+            } else {
+                let model = try ModelLoader.load(loaderOptions)
+                let chosenSchemes = try resolveSchemes(model: model, config: config, emitJSON: emitJSON)
+                let gitHistory = GitHistory.load(root: model.root)
+                let elapsedBeforeEngine = Int(Date().timeIntervalSince(startTime) * 1000.0)
+                report = try engine.analyze(
+                    model: model,
+                    schemes: chosenSchemes,
+                    configuration: effectiveConfigName,
+                    config: config,
+                    options: AnalysisEngine.Options(
+                        categories: categoryFilter,
+                        includeWarnings: effectiveWarnings,
+                        basis: actualBasis,
+                        calibration: calibration,
+                        buildLog: parsedBuildLog,
+                        incrementalLog: parsedIncrementalLog,
+                        online: online,
+                        mode: "full",
+                        gitHistory: gitHistory,
+                        elapsedMilliseconds: max(elapsedBeforeEngine, 1),
+                        respectInlineDisables: effectiveRespectInline,
+                        noCache: noCache,
+                        noParallel: noParallel,
+                        maxDurationSeconds: maxDuration
+                    )
+                )
+            }
 
             let totalElapsed = max(Int(Date().timeIntervalSince(startTime) * 1000.0), 1)
             report = AnalysisReport(
@@ -290,7 +374,7 @@ struct AnalyzeCommand: ParsableCommand {
                 print(rendered, terminator: "")
             }
 
-            let code = report.exitCode(blocking: effectiveBlocking, warningExitCode: warningExitCode)
+            let code = report.exitCode(blocking: effectiveBlocking, warningExitCode: warningExitCode, ciContexts: ciContexts)
             if code != 0 {
                 throw ExitCode(code)
             }

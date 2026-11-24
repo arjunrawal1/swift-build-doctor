@@ -149,6 +149,8 @@ public struct ModelLoader {
             missingPackages: graph.missing.sorted(),
             diagnostics: diagnostics,
             projectBuildSettings: contents.projectBuildSettings,
+            releaseProjectBuildSettings: contents.releaseProjectBuildSettings,
+            dynamicModules: contents.dynamicModules.union(graph.dynamicTargets()),
             ciWorkflows: CIWorkflowReader.read(root: root)
         )
     }

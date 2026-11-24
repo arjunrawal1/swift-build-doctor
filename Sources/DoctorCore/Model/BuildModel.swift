@@ -147,6 +147,10 @@ public struct BuildModel: Sendable {
     public var diagnostics: [Diagnostic]
     /// Project-level resolved build settings for the selected configuration.
     public var projectBuildSettings: [String: String]
+    /// Project-level resolved build settings for the Release configuration, when present.
+    public var releaseProjectBuildSettings: [String: String]
+    /// Modules known to link dynamically (dynamic frameworks/libraries and `.dynamic` SwiftPM products).
+    public var dynamicModules: Set<ModuleID>
     /// Facts parsed from CI workflow files in the repository.
     public var ciWorkflows: CIWorkflowInfo
 
@@ -160,6 +164,8 @@ public struct BuildModel: Sendable {
         missingPackages: [String],
         diagnostics: [Diagnostic],
         projectBuildSettings: [String: String] = [:],
+        releaseProjectBuildSettings: [String: String] = [:],
+        dynamicModules: Set<ModuleID> = [],
         ciWorkflows: CIWorkflowInfo = CIWorkflowInfo()
     ) {
         self.root = root
@@ -171,6 +177,8 @@ public struct BuildModel: Sendable {
         self.missingPackages = missingPackages
         self.diagnostics = diagnostics
         self.projectBuildSettings = projectBuildSettings
+        self.releaseProjectBuildSettings = releaseProjectBuildSettings
+        self.dynamicModules = dynamicModules
         self.ciWorkflows = ciWorkflows
     }
 

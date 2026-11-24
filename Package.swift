@@ -10,6 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
+        .package(url: "https://github.com/swiftlang/swift-syntax.git", exact: "604.0.0"),
         // Vendored copies; see Vendor/README.md.
         .package(path: "Vendor/XcodeGen"),
         .package(path: "Vendor/XcodeProj"),
@@ -31,6 +32,8 @@ let package = Package(
                 .product(name: "ProjectSpec", package: "XcodeGen"),
                 .product(name: "XcodeGenKit", package: "XcodeGen"),
                 .product(name: "PathKit", package: "PathKit"),
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftParser", package: "swift-syntax"),
             ]
         ),
         .target(

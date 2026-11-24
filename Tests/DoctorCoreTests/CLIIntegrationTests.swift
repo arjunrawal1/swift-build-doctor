@@ -227,4 +227,101 @@ import TestSupport
         #expect(linuxMeasure.stdout.contains("requires macOS"))
         #endif
     }
+
+    @Test func m4SourceAnalysisScopesStagedInlineDisablesAndWhyFileLineWorkEndToEnd() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-doctor-m4-cli-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // Create a minimal XcodeGen project with SwiftUI/Concurrency/Security/Accessibility issues.
+        let projectYml = """
+        name: QualityDemo
+        options:
+          bundleIdPrefix: com.example
+        targets:
+          QualityDemo:
+            type: application
+            platform: iOS
+            deploymentTarget: "17.0"
+            sources:
+              - Sources
+        schemes:
+          QualityDemo:
+            build:
+              targets:
+                QualityDemo: all
+        """
+        try projectYml.write(to: dir.appendingPathComponent("project.yml"), atomically: true, encoding: .utf8)
+
+        let sourcesDir = dir.appendingPathComponent("Sources")
+        try FileManager.default.createDirectory(at: sourcesDir, withIntermediateDirectories: true)
+        let viewSwift = """
+        import SwiftUI
+        import CryptoKit
+
+        struct DemoScreen: View {
+            // swift-doctor-disable-next-line correctness/observed-object-inline-init
+            @ObservedObject var vm = DemoVM()
+
+            var body: some View {
+                VStack {
+                    Button {
+                        _ = Insecure.MD5.hash(data: Data())
+                    } label: {
+                        Image(systemName: "star")
+                    }
+                }
+            }
+        }
+        """
+        let viewFile = sourcesDir.appendingPathComponent("DemoScreen.swift")
+        try viewSwift.write(to: viewFile, atomically: true, encoding: .utf8)
+
+        // 1. Full 6-pillar scan with --json
+        let fullRes = try runCLI([dir.path, "--scheme", "QualityDemo", "--json", "--blocking", "none", "--no-cache"])
+        #expect(fullRes.exitCode == 0)
+        #expect(fullRes.stdout.contains("security/insecure-crypto"))
+        #expect(fullRes.stdout.contains("accessibility/icon-button-missing-label"))
+        // Inline-disabled finding should not be in active diagnostics when respectInlineDisables is default true.
+        #expect(!fullRes.stdout.contains("correctness/observed-object-inline-init"))
+
+        // 2. --no-respect-inline-disables surfaces the suppressed finding
+        let auditRes = try runCLI([dir.path, "--scheme", "QualityDemo", "--json", "--blocking", "none", "--no-respect-inline-disables", "--no-parallel"])
+        #expect(auditRes.exitCode == 0)
+        #expect(auditRes.stdout.contains("correctness/observed-object-inline-init"))
+
+        // 3. `why <file:line>` prints source code frame
+        let whyFileLine = try runCLI(["why", "Sources/DemoScreen.swift:11", dir.path, "--scheme", "QualityDemo"])
+        #expect(whyFileLine.exitCode == 0)
+        #expect(whyFileLine.stdout.contains("security/insecure-crypto"))
+        #expect(whyFileLine.stdout.contains("Sources/DemoScreen.swift:11"))
+        #expect(whyFileLine.stdout.contains("Insecure.MD5"))
+        #expect(whyFileLine.stdout.contains("^"))
+
+        // 4. Git repo: test --staged and --scope lines
+        guard let git = Subprocess.find("git") else { return }
+        _ = try Subprocess.run(git, ["init", "-q"], workingDirectory: dir.path)
+        _ = try Subprocess.run(git, ["config", "user.email", "test@example.com"], workingDirectory: dir.path)
+        _ = try Subprocess.run(git, ["config", "user.name", "Test"], workingDirectory: dir.path)
+        _ = try Subprocess.run(git, ["add", "."], workingDirectory: dir.path)
+        _ = try Subprocess.run(git, ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "initial"], workingDirectory: dir.path)
+
+        // Append a new line with a force-unwrap and stage it.
+        let updated = viewSwift + "\nfunc boom(_ x: String?) -> String { x! }\n"
+        try updated.write(to: viewFile, atomically: true, encoding: .utf8)
+        _ = try Subprocess.run(git, ["add", "Sources/DemoScreen.swift"], workingDirectory: dir.path)
+
+        let stagedRes = try runCLI([dir.path, "--staged", "--json", "--blocking", "none"])
+        #expect(stagedRes.exitCode == 0)
+        #expect(stagedRes.stdout.contains("correctness/force-unwrap-production"))
+        #expect(stagedRes.stdout.contains("skippedChecks"))
+
+        // Unstage and test --scope lines: only the newly added line's finding should appear!
+        _ = try Subprocess.run(git, ["reset", "-q", "HEAD", "Sources/DemoScreen.swift"], workingDirectory: dir.path)
+        let linesRes = try runCLI([dir.path, "--scope", "lines", "--json", "--blocking", "none"])
+        #expect(linesRes.exitCode == 0)
+        #expect(linesRes.stdout.contains("correctness/force-unwrap-production"))
+        #expect(!linesRes.stdout.contains("security/insecure-crypto"))
+    }
 }

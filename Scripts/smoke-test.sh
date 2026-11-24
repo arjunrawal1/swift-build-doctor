@@ -150,6 +150,18 @@ else
   failures=$((failures + 1))
 fi
 
+all_rules_json=$("$binary" rules list --json)
+if grep -q 'performance/scrollview-eager-list' <<<"$all_rules_json" \
+  && grep -q 'correctness/observed-object-inline-init' <<<"$all_rules_json" \
+  && grep -q 'architecture/exported-import' <<<"$all_rules_json" \
+  && grep -q 'security/hardcoded-secret' <<<"$all_rules_json" \
+  && grep -q 'accessibility/icon-button-missing-label' <<<"$all_rules_json"; then
+  echo "ok    rules list includes all 6 pillars (54 rules)"
+else
+  echo "FAIL  rules list missing M4 pillar rules"
+  failures=$((failures + 1))
+fi
+
 explain_out=$("$binary" rules explain third-party-source)
 if grep -q 'build/third-party-source' <<<"$explain_out"; then
   echo "ok    rules explain resolves short rule IDs"
@@ -158,11 +170,72 @@ else
   failures=$((failures + 1))
 fi
 
+explain_m4=$("$binary" rules explain observed-object-inline-init)
+if grep -q 'correctness/observed-object-inline-init' <<<"$explain_m4"; then
+  echo "ok    rules explain resolves M4 short rule IDs"
+else
+  echo "FAIL  rules explain failed for M4 rule"
+  failures=$((failures + 1))
+fi
+
 why_out=$("$binary" why 1 "$projects/build-issues" --scheme Harbor)
 if grep -q 'build/third-party-source::lottie-ios' <<<"$why_out"; then
   echo "ok    why 1 inspects top-ranked finding"
 else
   echo "FAIL  why 1 failed"
+  failures=$((failures + 1))
+fi
+
+# M4 AST engine, inline disables, cache, and why <file:line> smoke check
+m4_tmp=$(mktemp -d)
+mkdir -p "$m4_tmp/Sources"
+cat > "$m4_tmp/project.yml" <<'YAML'
+name: SmokeDemo
+options:
+  bundleIdPrefix: com.example
+targets:
+  SmokeDemo:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - Sources
+schemes:
+  SmokeDemo:
+    build:
+      targets:
+        SmokeDemo: all
+YAML
+cat > "$m4_tmp/Sources/Screen.swift" <<'SWIFT'
+import SwiftUI
+import CryptoKit
+
+struct SmokeScreen: View {
+    // swift-doctor-disable-next-line correctness/observed-object-inline-init
+    @ObservedObject var vm = VM()
+    var body: some View {
+        Button {
+            _ = Insecure.MD5.hash(data: Data())
+        } label: {
+            Image(systemName: "star")
+        }
+    }
+}
+SWIFT
+m4_json=$("$binary" "$m4_tmp" --scheme SmokeDemo --json --blocking none)
+m4_audit=$("$binary" "$m4_tmp" --scheme SmokeDemo --json --blocking none --no-respect-inline-disables --no-cache --no-parallel)
+m4_why=$("$binary" why Sources/Screen.swift:9 "$m4_tmp" --scheme SmokeDemo)
+rm -rf "$m4_tmp"
+
+if grep -q 'security/insecure-crypto' <<<"$m4_json" \
+  && grep -q 'accessibility/icon-button-missing-label' <<<"$m4_json" \
+  && ! grep -q 'correctness/observed-object-inline-init' <<<"$m4_json" \
+  && grep -q 'correctness/observed-object-inline-init' <<<"$m4_audit" \
+  && grep -q 'Sources/Screen.swift:9' <<<"$m4_why" \
+  && grep -q 'Insecure.MD5' <<<"$m4_why"; then
+  echo "ok    M4 AST engine, inline disables, and why <file:line> code frames pass"
+else
+  echo "FAIL  M4 AST engine / inline disable / why <file:line> smoke check failed"
   failures=$((failures + 1))
 fi
 

@@ -204,8 +204,16 @@ public struct Module: Sendable {
     public var unresolvedDependencies: [UnresolvedDependency]
     /// Resolved build settings for the selected configuration (project targets only).
     public var buildSettings: [String: String]
+    /// Resolved build settings for the Release configuration, when one exists (project targets only).
+    public var releaseBuildSettings: [String: String]
     /// Shell script build phases attached to this target (project targets only).
     public var scriptPhases: [ScriptPhase]
+    /// Absolute paths of bundle resources belonging to this target (for asset/privacy checks).
+    public var resources: [String]
+    /// Names of dynamic frameworks embedded by this target (from Copy Files / Embed Frameworks phases).
+    public var embeddedFrameworks: [String]
+    /// Resolved absolute path to the target's Info.plist, when configured and present on disk.
+    public var infoPlistPath: String?
 
     public init(
         id: ModuleID,
@@ -217,7 +225,11 @@ public struct Module: Sendable {
         dependencies: [ModuleDependency] = [],
         unresolvedDependencies: [UnresolvedDependency] = [],
         buildSettings: [String: String] = [:],
-        scriptPhases: [ScriptPhase] = []
+        releaseBuildSettings: [String: String] = [:],
+        scriptPhases: [ScriptPhase] = [],
+        resources: [String] = [],
+        embeddedFrameworks: [String] = [],
+        infoPlistPath: String? = nil
     ) {
         self.id = id
         self.origin = origin
@@ -228,7 +240,11 @@ public struct Module: Sendable {
         self.dependencies = dependencies
         self.unresolvedDependencies = unresolvedDependencies
         self.buildSettings = buildSettings
+        self.releaseBuildSettings = releaseBuildSettings
         self.scriptPhases = scriptPhases
+        self.resources = resources
+        self.embeddedFrameworks = embeddedFrameworks
+        self.infoPlistPath = infoPlistPath
     }
 
     public var name: String { id.name }
