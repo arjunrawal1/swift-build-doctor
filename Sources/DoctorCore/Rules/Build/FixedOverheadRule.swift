@@ -99,6 +99,7 @@ public struct FixedOverheadRule: Rule {
             steps.append("Verify `Package.resolved` is cached and package graph resolution is skipped on warm runs.")
         }
 
+        let xcodebuildWorkflows = context.model.ciWorkflows.xcodebuildFiles
         let evidence: JSONValue = .object([
             ("beforeFirstTaskSeconds", .decimal(effectiveBefore, places: 1)),
             ("packageResolutionSeconds", pkgResolution.map { .decimal($0, places: 1) } ?? .null),
@@ -106,7 +107,7 @@ public struct FixedOverheadRule: Rule {
             ("totalColdSeconds", totalCold.map { .decimal($0, places: 1) } ?? .null),
             ("observedFlags", .strings(combinedFlags.sorted())),
             ("missingFlags", .strings(missingFlags)),
-            ("ciWorkflowFiles", .strings(context.model.ciWorkflows.files)),
+            ("ciWorkflowFiles", .strings(xcodebuildWorkflows)),
         ])
 
         let finding = Finding(
@@ -150,7 +151,7 @@ public struct FixedOverheadRule: Rule {
                 steps: steps
             ),
             docs: metadata.docs,
-            locations: context.model.ciWorkflows.files
+            locations: xcodebuildWorkflows
         )
 
         return RuleOutput(findings: [finding])

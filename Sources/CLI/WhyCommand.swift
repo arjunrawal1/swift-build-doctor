@@ -119,6 +119,7 @@ struct WhyCommand: ParsableCommand {
                    line: line,
                    column: f.column,
                    endLine: f.endLine,
+                   redactSecrets: f.rule == "security/hardcoded-secret",
                    projectRoot: model.root
                )
             {

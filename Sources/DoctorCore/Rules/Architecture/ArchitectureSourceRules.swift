@@ -258,6 +258,32 @@ public struct GlobalMutableStateRule: SourceRule {
 
     public var requiredSubstrings: [String] { ["var "] }
 
+    private static let protocolMetadataStaticNames: Set<String> = [
+        "previews",
+        // GRDB TableRecord / FetchableRecord / PersistableRecord metadata
+        "databaseTableName", "databaseSelection", "databaseColumnDecodingStrategy",
+        "databaseColumnEncodingStrategy", "databaseDateEncodingStrategy",
+        "databaseDateDecodingStrategy", "databaseUUIDEncodingStrategy",
+        "persistenceConflictPolicy", "databaseJSONDecoder", "databaseJSONEncoder",
+        // SwiftUI PreferenceKey / EnvironmentKey / FocusedValueKey / TransactionKey / LayoutValueKey
+        "defaultValue",
+        // DependencyKey / TestDependencyKey
+        "liveValue", "testValue", "previewValue",
+        // AppIntents / Transferable / NSSecureCoding / NSItemProvider / SwiftData
+        "title", "description", "openAppWhenRun", "authenticationPolicy",
+        "typeDisplayRepresentation", "defaultDisplayRepresentation", "parameterSummary",
+        "supportsSecureCoding", "readableTypeIdentifiersForItemProvider",
+        "writableTypeIdentifiersForItemProvider", "transferRepresentation",
+        "versionIdentifier", "models", "stages",
+    ]
+
+    private static let metadataProtocols: Set<String> = [
+        "PreferenceKey", "EnvironmentKey", "FocusedValueKey", "TransactionKey", "LayoutValueKey",
+        "TableRecord", "FetchableRecord", "PersistableRecord", "MutablePersistableRecord",
+        "DependencyKey", "TestDependencyKey", "AppIntent", "AppEntity", "AppShortcutsProvider",
+        "Transferable", "VersionedSchema", "SchemaMigrationPlan",
+    ]
+
     public func analyze(file: ParsedSourceFile, config: DoctorConfig) -> [Finding] {
         let visitor = Visitor(file: file, metadata: metadata)
         visitor.walk(file.syntaxTree)
@@ -269,6 +295,7 @@ public struct GlobalMutableStateRule: SourceRule {
         let metadata: RuleMetadata
         var typeDepth = 0
         var isolatedDepth = 0
+        var metadataProtocolDepth = 0
         var functionDepth = 0
         var findings = [Finding]()
 
@@ -276,6 +303,13 @@ public struct GlobalMutableStateRule: SourceRule {
             self.file = file
             self.metadata = metadata
             super.init(viewMode: .sourceAccurate)
+        }
+
+        private func conformsToMetadataProtocol(_ clause: InheritanceClauseSyntax?) -> Bool {
+            guard let clause else { return false }
+            return GlobalMutableStateRule.metadataProtocols.contains {
+                ASTHelpers.inherits(from: $0, inheritanceClause: clause)
+            }
         }
 
         override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
@@ -292,45 +326,53 @@ public struct GlobalMutableStateRule: SourceRule {
         override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
             typeDepth += 1
             if ASTHelpers.hasAttribute("MainActor", in: node.attributes) { isolatedDepth += 1 }
+            if conformsToMetadataProtocol(node.inheritanceClause) { metadataProtocolDepth += 1 }
             return .visitChildren
         }
 
         override func visitPost(_ node: ClassDeclSyntax) {
             typeDepth = max(0, typeDepth - 1)
             if ASTHelpers.hasAttribute("MainActor", in: node.attributes) { isolatedDepth = max(0, isolatedDepth - 1) }
+            if conformsToMetadataProtocol(node.inheritanceClause) { metadataProtocolDepth = max(0, metadataProtocolDepth - 1) }
         }
 
         override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
             typeDepth += 1
             if ASTHelpers.hasAttribute("MainActor", in: node.attributes) { isolatedDepth += 1 }
+            if conformsToMetadataProtocol(node.inheritanceClause) { metadataProtocolDepth += 1 }
             return .visitChildren
         }
 
         override func visitPost(_ node: StructDeclSyntax) {
             typeDepth = max(0, typeDepth - 1)
             if ASTHelpers.hasAttribute("MainActor", in: node.attributes) { isolatedDepth = max(0, isolatedDepth - 1) }
+            if conformsToMetadataProtocol(node.inheritanceClause) { metadataProtocolDepth = max(0, metadataProtocolDepth - 1) }
         }
 
         override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
             typeDepth += 1
             if ASTHelpers.hasAttribute("MainActor", in: node.attributes) { isolatedDepth += 1 }
+            if conformsToMetadataProtocol(node.inheritanceClause) { metadataProtocolDepth += 1 }
             return .visitChildren
         }
 
         override func visitPost(_ node: EnumDeclSyntax) {
             typeDepth = max(0, typeDepth - 1)
             if ASTHelpers.hasAttribute("MainActor", in: node.attributes) { isolatedDepth = max(0, isolatedDepth - 1) }
+            if conformsToMetadataProtocol(node.inheritanceClause) { metadataProtocolDepth = max(0, metadataProtocolDepth - 1) }
         }
 
         override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
             typeDepth += 1
             if ASTHelpers.hasAttribute("MainActor", in: node.attributes) { isolatedDepth += 1 }
+            if conformsToMetadataProtocol(node.inheritanceClause) { metadataProtocolDepth += 1 }
             return .visitChildren
         }
 
         override func visitPost(_ node: ExtensionDeclSyntax) {
             typeDepth = max(0, typeDepth - 1)
             if ASTHelpers.hasAttribute("MainActor", in: node.attributes) { isolatedDepth = max(0, isolatedDepth - 1) }
+            if conformsToMetadataProtocol(node.inheritanceClause) { metadataProtocolDepth = max(0, metadataProtocolDepth - 1) }
         }
 
         override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
@@ -365,9 +407,11 @@ public struct GlobalMutableStateRule: SourceRule {
 
             guard isTopLevel || isStaticOrClass else { return .visitChildren }
 
-            // Ignore `static var previews: some View` in PreviewProvider.
+            // Ignore protocol-required static metadata properties (e.g. GRDB databaseTableName, SwiftUI defaultValue).
             let names = node.bindings.map { $0.pattern.trimmedDescription }
-            if names == ["previews"] { return .visitChildren }
+            if isStaticOrClass && (metadataProtocolDepth > 0 || names.allSatisfy { GlobalMutableStateRule.protocolMetadataStaticNames.contains($0) }) {
+                return .visitChildren
+            }
 
             let kindLabel = isTopLevel ? "Top-level `var`" : "`static var`"
             findings.append(file.makeFinding(

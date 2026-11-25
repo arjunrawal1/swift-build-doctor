@@ -74,10 +74,11 @@ public struct IconButtonMissingLabelRule: SourceRule {
 
             guard let labelClosure else { return .visitChildren }
             let text = labelClosure.statements.trimmedDescription
-            let hasImage = text.contains("Image(")
-            let hasTextOrLabel = text.contains("Text(") || text.contains("Label(") || text.contains(".accessibilityLabel(")
-
-            if hasImage && !hasTextOrLabel {
+            if text.contains(".accessibilityLabel(") {
+                return .visitChildren
+            }
+            let summary = Self.inspectLabelViews(in: labelClosure.statements)
+            if summary.hasImage && !summary.hasNonImageContent {
                 findings.append(file.makeFinding(
                     metadata: metadata,
                     node: node,
@@ -89,6 +90,58 @@ public struct IconButtonMissingLabelRule: SourceRule {
                 ))
             }
             return .visitChildren
+        }
+
+        private static let pureLayoutOrShapeViews: Set<String> = [
+            "HStack", "VStack", "ZStack", "Group", "Spacer", "Divider",
+            "Color", "Rectangle", "Circle", "Ellipse", "Capsule", "RoundedRectangle",
+            "EmptyView", "AnyView",
+        ]
+
+        private static func inspectLabelViews(in statements: CodeBlockItemListSyntax) -> (hasImage: Bool, hasNonImageContent: Bool) {
+            var hasImage = false
+            var hasNonImage = false
+            for item in statements {
+                if let ifExpr = item.item.as(IfExprSyntax.self) ?? item.item.as(ExpressionStmtSyntax.self)?.expression.as(IfExprSyntax.self) {
+                    let bodyRes = inspectLabelViews(in: ifExpr.body.statements)
+                    hasImage = hasImage || bodyRes.hasImage
+                    hasNonImage = hasNonImage || bodyRes.hasNonImageContent
+                    if let elseBody = ifExpr.elseBody {
+                        switch elseBody {
+                        case let .codeBlock(block):
+                            let eRes = inspectLabelViews(in: block.statements)
+                            hasImage = hasImage || eRes.hasImage
+                            hasNonImage = hasNonImage || eRes.hasNonImageContent
+                        case let .ifExpr(nestedIf):
+                            let eRes = inspectLabelViews(in: nestedIf.body.statements)
+                            hasImage = hasImage || eRes.hasImage
+                            hasNonImage = hasNonImage || eRes.hasNonImageContent
+                        }
+                    }
+                    continue
+                }
+                guard let expr = item.item.as(ExprSyntax.self) else { continue }
+                let root = ASTHelpers.rootExpressionInChain(of: expr)
+                if let call = root.as(FunctionCallExprSyntax.self) {
+                    let name = ASTHelpers.calleeName(call)
+                    if name == "Image" {
+                        hasImage = true
+                    } else if pureLayoutOrShapeViews.contains(name) {
+                        for nestedClosure in ASTHelpers.closures(of: call) {
+                            let nested = inspectLabelViews(in: nestedClosure.statements)
+                            hasImage = hasImage || nested.hasImage
+                            hasNonImage = hasNonImage || nested.hasNonImageContent
+                        }
+                    } else {
+                        // Text, Label, custom subview, helper function, etc.
+                        hasNonImage = true
+                    }
+                } else {
+                    // Non-call view expression such as a helper property (`titleLabel`, `self.titleView`).
+                    hasNonImage = true
+                }
+            }
+            return (hasImage, hasNonImage)
         }
     }
 }
@@ -158,6 +211,16 @@ public struct ImageMissingAccessibilityRule: SourceRule {
             if ASTHelpers.hasChainedModifier(named: ["accessibilityLabel", "accessibilityHidden", "accessibilityElement"], on: node) {
                 return .visitChildren
             }
+            // Skip `Image(...)` passed as a function/initializer argument (the callee component owns accessibility).
+            if isPassedAsCallArgument(node) {
+                return .visitChildren
+            }
+            // Skip decorative `Image(systemName:)` adjacent to `Text(...)` / `Label(...)` in the same stack container.
+            if node.arguments.contains(where: { $0.label?.text == "systemName" }),
+               isAdjacentToTextInSameContainer(node)
+            {
+                return .visitChildren
+            }
             // If an enclosing container carries `.accessibilityElement(children: .combine)` or `.accessibilityHidden(true)`, skip.
             if hasAccessibleEnclosingContainer(node) {
                 return .visitChildren
@@ -181,6 +244,61 @@ public struct ImageMissingAccessibilityRule: SourceRule {
             if name == "Button" || name == "Label" || name == "NavigationLink" {
                 enclosingControlDepth = max(0, enclosingControlDepth - 1)
             }
+        }
+
+        private func isPassedAsCallArgument(_ node: FunctionCallExprSyntax) -> Bool {
+            // Walk up any modifier chain attached to `Image(...)` (e.g. `Row(icon: Image(...).resizable())`).
+            var current: Syntax = Syntax(node)
+            while let parent = current.parent {
+                if let member = parent.as(MemberAccessExprSyntax.self),
+                   let base = member.base,
+                   base.id == current.id
+                {
+                    if let call = member.parent?.as(FunctionCallExprSyntax.self),
+                       call.calledExpression.id == member.id
+                    {
+                        current = Syntax(call)
+                        continue
+                    }
+                    current = Syntax(member)
+                    continue
+                }
+                if let arg = parent.as(LabeledExprSyntax.self),
+                   let argList = arg.parent?.as(LabeledExprListSyntax.self),
+                   let outerCall = argList.parent?.as(FunctionCallExprSyntax.self)
+                {
+                    let outerName = ASTHelpers.calleeName(outerCall)
+                    // Exclude thin wrapper calls like `AnyView(Image(...))`.
+                    return outerName != "AnyView"
+                }
+                break
+            }
+            return false
+        }
+
+        private func isAdjacentToTextInSameContainer(_ node: FunctionCallExprSyntax) -> Bool {
+            // Walk up to the enclosing `CodeBlockItemListSyntax` of the container closure (HStack/VStack/ZStack).
+            var current: Syntax? = Syntax(node)
+            while let parent = current?.parent {
+                if let itemList = parent.as(CodeBlockItemListSyntax.self) {
+                    if let closure = itemList.parent?.as(ClosureExprSyntax.self),
+                       let containerCall = closure.parent?.as(FunctionCallExprSyntax.self)
+                        ?? closure.parent?.as(LabeledExprSyntax.self)?.parent?.parent?.as(FunctionCallExprSyntax.self)
+                    {
+                        let containerName = ASTHelpers.calleeName(containerCall)
+                        if containerName == "HStack" || containerName == "VStack" || containerName == "ZStack" {
+                            let hasSiblingText = itemList.contains { item in
+                                let desc = item.trimmedDescription
+                                return desc.contains("Text(") || desc.contains("Label(")
+                            }
+                            if hasSiblingText { return true }
+                        }
+                    }
+                    return false
+                }
+                current = parent
+            }
+            return false
         }
 
         private func hasAccessibleEnclosingContainer(_ node: some SyntaxProtocol) -> Bool {
@@ -386,8 +504,15 @@ public struct FixedFontSizeRule: SourceRule {
             let method = member.declName.baseName.text
 
             // Match `Font.system(size: ...)` or `.system(size: ...)` inside `.font(...)`.
-            let isFontContext = baseText == "Font" || baseText == "SwiftUI.Font" || (baseText.isEmpty && isInsideFontModifier(node))
+            let fontModifier = enclosingFontModifier(node)
+            let isFontContext = baseText == "Font" || baseText == "SwiftUI.Font" || (baseText.isEmpty && fontModifier != nil)
             guard isFontContext else { return .visitChildren }
+
+            // Do not flag fixed font sizes applied to SF Symbol Images, `.labelStyle(.iconOnly)` views,
+            // or `.accessibilityHidden(true)` decorative views.
+            if let fontModifier, isAppliedToIconOrHiddenView(fontModifier) {
+                return .visitChildren
+            }
 
             if method == "custom",
                node.arguments.contains(where: { $0.label?.text == "fixedSize" })
@@ -422,16 +547,60 @@ public struct FixedFontSizeRule: SourceRule {
             return .visitChildren
         }
 
-        private func isInsideFontModifier(_ node: FunctionCallExprSyntax) -> Bool {
+        private func enclosingFontModifier(_ node: FunctionCallExprSyntax) -> FunctionCallExprSyntax? {
             var current = node.parent
             for _ in 0..<4 {
                 guard let parent = current else { break }
                 if let call = parent.as(FunctionCallExprSyntax.self),
                    ASTHelpers.calleeName(call) == "font"
                 {
-                    return true
+                    return call
                 }
                 current = parent.parent
+            }
+            return nil
+        }
+
+        private func isAppliedToIconOrHiddenView(_ fontModifier: FunctionCallExprSyntax) -> Bool {
+            guard let member = fontModifier.calledExpression.as(MemberAccessExprSyntax.self),
+                  let base = member.base
+            else {
+                return false
+            }
+            let root = ASTHelpers.rootExpressionInChain(of: base)
+            if let rootCall = root.as(FunctionCallExprSyntax.self) {
+                let rootName = ASTHelpers.calleeName(rootCall)
+                // SF Symbol / Image views commonly size glyphs via `.font(.system(size:))`.
+                if rootName == "Image" {
+                    return true
+                }
+                // Check the full modifier chain starting from `rootCall` for `.labelStyle(.iconOnly)` or `.accessibilityHidden(true)`.
+                var current: Syntax = Syntax(rootCall)
+                while let parent = current.parent {
+                    if let parentMember = parent.as(MemberAccessExprSyntax.self),
+                       let parentBase = parentMember.base,
+                       parentBase.id == current.id
+                    {
+                        if let call = parentMember.parent?.as(FunctionCallExprSyntax.self),
+                           call.calledExpression.id == parentMember.id
+                        {
+                            let modName = parentMember.declName.baseName.text
+                            if modName == "labelStyle", call.trimmedDescription.contains("iconOnly") {
+                                return true
+                            }
+                            if modName == "accessibilityHidden",
+                               call.arguments.first?.expression.trimmedDescription == "true"
+                            {
+                                return true
+                            }
+                            current = Syntax(call)
+                            continue
+                        }
+                        current = Syntax(parentMember)
+                        continue
+                    }
+                    break
+                }
             }
             return false
         }

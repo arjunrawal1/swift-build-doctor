@@ -39,6 +39,8 @@ public struct SourceAnalysisResult: Sendable {
     public let inlineSuppressedReasons: [String: String]
     /// Imported module names observed per first-party `ModuleID`.
     public let importsByModule: [ModuleID: Set<String>]
+    /// Re-exported module names (`@_exported import`) observed per first-party `ModuleID`.
+    public let exportedImportsByModule: [ModuleID: Set<String>]
     /// Apple Required Reason API categories detected per first-party `ModuleID`.
     public let requiredReasonAPIsByModule: [ModuleID: Set<RequiredReasonAPICategory>]
     /// FileContext assigned to each scanned first-party Swift file (keyed by displayPath).
@@ -55,6 +57,7 @@ public struct SourceAnalysisResult: Sendable {
         findingsByRule: [:],
         inlineSuppressedReasons: [:],
         importsByModule: [:],
+        exportedImportsByModule: [:],
         requiredReasonAPIsByModule: [:],
         fileContexts: [:],
         hasUIFramework: false,
@@ -105,6 +108,7 @@ public enum SourceAnalyzer {
         let fileContext: FileContext
         let moduleIDs: [ModuleID]
         let imports: Set<String>
+        let exportedImports: Set<String>
         let requiredReasonAPIs: Set<RequiredReasonAPICategory>
         let findings: [Finding]
         let inlineSuppressed: [String: String]
@@ -219,6 +223,7 @@ public enum SourceAnalyzer {
                     fileContext: .production,
                     moduleIDs: job.owningModules.map(\.id),
                     imports: [],
+                    exportedImports: [],
                     requiredReasonAPIs: [],
                     findings: [],
                     inlineSuppressed: [:],
@@ -253,6 +258,7 @@ public enum SourceAnalyzer {
                     fileContext: fileContext,
                     moduleIDs: job.owningModules.map(\.id),
                     imports: Set(cached.imports),
+                    exportedImports: Set(cached.exportedImports),
                     requiredReasonAPIs: apis,
                     findings: findings,
                     inlineSuppressed: cached.inlineSuppressed,
@@ -278,6 +284,7 @@ public enum SourceAnalyzer {
                 let entry = LintCache.Entry(
                     cacheFormatVersion: LintCache.Entry.currentFormatVersion,
                     imports: parsed.imports.sorted(),
+                    exportedImports: parsed.exportedImports.sorted(),
                     requiredReasonAPIs: parsed.requiredReasonAPIs.map(\.rawValue).sorted(),
                     findings: findings.map(LintCache.CachedFinding.init(from:)),
                     inlineSuppressed: suppressed
@@ -290,6 +297,7 @@ public enum SourceAnalyzer {
                 fileContext: fileContext,
                 moduleIDs: job.owningModules.map(\.id),
                 imports: parsed.imports,
+                exportedImports: parsed.exportedImports,
                 requiredReasonAPIs: parsed.requiredReasonAPIs,
                 findings: findings,
                 inlineSuppressed: suppressed,
@@ -301,6 +309,7 @@ public enum SourceAnalyzer {
         var findingsByRule = [String: [Finding]]()
         var inlineSuppressed = [String: String]()
         var importsByModule = [ModuleID: Set<String>]()
+        var exportedImportsByModule = [ModuleID: Set<String>]()
         var apisByModule = [ModuleID: Set<RequiredReasonAPICategory>]()
         var fileContexts = [String: FileContext]()
         var hasUIFramework = false
@@ -320,6 +329,7 @@ public enum SourceAnalyzer {
             }
             for modID in item.moduleIDs {
                 importsByModule[modID, default: []].formUnion(item.imports)
+                exportedImportsByModule[modID, default: []].formUnion(item.exportedImports)
                 apisByModule[modID, default: []].formUnion(item.requiredReasonAPIs)
             }
             for finding in item.findings {
@@ -350,6 +360,7 @@ public enum SourceAnalyzer {
             findingsByRule: findingsByRule,
             inlineSuppressedReasons: inlineSuppressed,
             importsByModule: importsByModule,
+            exportedImportsByModule: exportedImportsByModule,
             requiredReasonAPIsByModule: apisByModule,
             fileContexts: fileContexts,
             hasUIFramework: hasUIFramework,
@@ -380,6 +391,15 @@ public enum SourceAnalyzer {
 
             let ruleFindings = rule.analyze(file: file, config: config)
             for finding in ruleFindings {
+                // Skip findings originating inside `#Preview { ... }` or `PreviewProvider` subtrees
+                // of production files (except `architecture/deprecated-apple-api`, which specifically
+                // flags deprecated `PreviewProvider` declarations on iOS 17+ / macOS 14+).
+                if let line = finding.line,
+                   finding.rule != "architecture/deprecated-apple-api",
+                   file.isInPreviewBlock(line: line)
+                {
+                    continue
+                }
                 findings.append(finding)
                 if let line = finding.line {
                     let check = file.inlineDisables.suppression(for: finding.rule, atLine: line)

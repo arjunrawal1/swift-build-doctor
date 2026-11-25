@@ -18,6 +18,8 @@ public final class ParsedSourceFile: @unchecked Sendable {
     public let syntaxTree: SourceFileSyntax
     public let locationConverter: SourceLocationConverter
     public let imports: Set<String>
+    public let exportedImports: Set<String>
+    public let previewLineRanges: [ClosedRange<Int>]
     public let requiredReasonAPIs: Set<RequiredReasonAPICategory>
 
     public init(
@@ -43,9 +45,18 @@ public final class ParsedSourceFile: @unchecked Sendable {
         self.inlineDisables = InlineDisableMap.parse(lines: self.lines)
         let tree = Parser.parse(source: content)
         self.syntaxTree = tree
-        self.locationConverter = SourceLocationConverter(fileName: displayPath, tree: tree)
-        self.imports = Self.extractImports(from: tree)
+        let converter = SourceLocationConverter(fileName: displayPath, tree: tree)
+        self.locationConverter = converter
+        let extracted = Self.extractImports(from: tree)
+        self.imports = extracted.all
+        self.exportedImports = extracted.exported
+        self.previewLineRanges = Self.extractPreviewLineRanges(from: tree, converter: converter)
         self.requiredReasonAPIs = RequiredReasonAPIDetector.detect(in: content, imports: self.imports)
+    }
+
+    /// Returns true if 1-based `line` sits inside a `#Preview { ... }` block or `PreviewProvider` struct.
+    public func isInPreviewBlock(line: Int) -> Bool {
+        previewLineRanges.contains { $0.contains(line) }
     }
 
     public var importsSwiftUI: Bool { imports.contains("SwiftUI") }
@@ -153,34 +164,96 @@ public final class ParsedSourceFile: @unchecked Sendable {
         )
     }
 
-    private static func extractImports(from tree: SourceFileSyntax) -> Set<String> {
-        var result = Set<String>()
+    private static func extractImports(from tree: SourceFileSyntax) -> (all: Set<String>, exported: Set<String>) {
+        var all = Set<String>()
+        var exported = Set<String>()
         for statement in tree.statements {
             if let importDecl = statement.item.as(ImportDeclSyntax.self),
                let first = importDecl.path.first
             {
-                result.insert(first.name.text)
+                let name = first.name.text
+                all.insert(name)
+                if ASTHelpers.hasAttribute("_exported", in: importDecl.attributes) {
+                    exported.insert(name)
+                }
             } else if let ifConfig = statement.item.as(IfConfigDeclSyntax.self) {
-                extractImportsFromIfConfig(ifConfig, into: &result)
+                extractImportsFromIfConfig(ifConfig, into: &all, exported: &exported)
             }
         }
-        return result
+        return (all, exported)
     }
 
-    private static func extractImportsFromIfConfig(_ decl: IfConfigDeclSyntax, into result: inout Set<String>) {
+    private static func extractImportsFromIfConfig(
+        _ decl: IfConfigDeclSyntax,
+        into all: inout Set<String>,
+        exported: inout Set<String>
+    ) {
         for clause in decl.clauses {
             if case let .statements(stmts) = clause.elements {
                 for item in stmts {
                     if let importDecl = item.item.as(ImportDeclSyntax.self),
                        let first = importDecl.path.first
                     {
-                        result.insert(first.name.text)
+                        let name = first.name.text
+                        all.insert(name)
+                        if ASTHelpers.hasAttribute("_exported", in: importDecl.attributes) {
+                            exported.insert(name)
+                        }
                     } else if let nested = item.item.as(IfConfigDeclSyntax.self) {
-                        extractImportsFromIfConfig(nested, into: &result)
+                        extractImportsFromIfConfig(nested, into: &all, exported: &exported)
                     }
                 }
             }
         }
+    }
+
+    private static func extractPreviewLineRanges(
+        from tree: SourceFileSyntax,
+        converter: SourceLocationConverter
+    ) -> [ClosedRange<Int>] {
+        final class PreviewRangeVisitor: SyntaxVisitor {
+            let converter: SourceLocationConverter
+            var ranges = [ClosedRange<Int>]()
+
+            init(converter: SourceLocationConverter) {
+                self.converter = converter
+                super.init(viewMode: .sourceAccurate)
+            }
+
+            override func visit(_ node: MacroExpansionDeclSyntax) -> SyntaxVisitorContinueKind {
+                if node.macroName.text == "Preview" {
+                    record(node)
+                    return .skipChildren
+                }
+                return .visitChildren
+            }
+
+            override func visit(_ node: MacroExpansionExprSyntax) -> SyntaxVisitorContinueKind {
+                if node.macroName.text == "Preview" {
+                    record(node)
+                    return .skipChildren
+                }
+                return .visitChildren
+            }
+
+            override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+                if ASTHelpers.inherits(from: "PreviewProvider", inheritanceClause: node.inheritanceClause) {
+                    record(node)
+                    return .skipChildren
+                }
+                return .visitChildren
+            }
+
+            private func record(_ node: some SyntaxProtocol) {
+                let start = converter.location(for: node.positionAfterSkippingLeadingTrivia).line
+                let end = converter.location(for: node.endPositionBeforeTrailingTrivia).line
+                ranges.append(start...max(start, end))
+            }
+        }
+
+        let visitor = PreviewRangeVisitor(converter: converter)
+        visitor.walk(tree)
+        return visitor.ranges
     }
 }
 

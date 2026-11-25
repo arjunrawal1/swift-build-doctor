@@ -8,6 +8,9 @@ struct VersionCommand: ParsableCommand {
         abstract: "Print swift-doctor version, platform, and architecture."
     )
 
+    @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+    var color: Bool?
+
     func run() {
         #if os(macOS)
         let osName = "macOS"

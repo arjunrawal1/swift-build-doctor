@@ -238,6 +238,21 @@ public enum XcodeBuildLogParser {
             parseWarnings.append("Build log does not contain a Build Timing Summary (pass -showBuildTimingSummary to xcodebuild).")
         }
 
+        // Discard partial timestamp spans when the log is truncated (no completion marker and no timing summary).
+        let isTruncated = buildSucceeded == nil && timingSummary.isEmpty
+        let finalWall: WallClockPhases
+        if isTruncated {
+            finalWall = WallClockPhases()
+        } else {
+            finalWall = WallClockPhases(
+                totalSeconds: totalWall,
+                packageResolutionSeconds: pkgResolution,
+                planningSeconds: planning,
+                beforeFirstTaskSeconds: beforeFirstTask,
+                taskPhaseSeconds: taskPhase
+            )
+        }
+
         return XcodeBuildLog(
             sourcePath: sourcePath,
             commandLine: commandLine,
@@ -245,13 +260,7 @@ public enum XcodeBuildLogParser {
             commandLineSettings: commandLineSettings,
             buildSucceeded: buildSucceeded,
             hasTimestamps: hasTimestamps,
-            wall: WallClockPhases(
-                totalSeconds: totalWall,
-                packageResolutionSeconds: pkgResolution,
-                planningSeconds: planning,
-                beforeFirstTaskSeconds: beforeFirstTask,
-                taskPhaseSeconds: taskPhase
-            ),
+            wall: finalWall,
             timingSummary: timingSummary,
             typeCheckWarnings: typeCheckWarnings,
             sawTypeCheckFlags: sawTypeCheckFlags,

@@ -155,10 +155,13 @@ struct AnalyzeCommand: ParsableCommand {
                 try XcodeBuildLogParser.parse(fileAt: Paths.absolute($0))
             }
 
+            let usableBuildLog = (parsedBuildLog?.isTruncatedOrEmpty == false) ? parsedBuildLog : nil
+            let usableIncrementalLog = (parsedIncrementalLog?.isTruncatedOrEmpty == false) ? parsedIncrementalLog : nil
+
             let actualBasis: BuildBasis
-            if parsedBuildLog != nil && (parsedIncrementalLog != nil || incrementalSeconds != nil) {
+            if usableBuildLog != nil && (usableIncrementalLog != nil || incrementalSeconds != nil) {
                 actualBasis = .measured
-            } else if parsedBuildLog != nil {
+            } else if usableBuildLog != nil {
                 actualBasis = .log
             } else {
                 actualBasis = .static
@@ -330,7 +333,8 @@ struct AnalyzeCommand: ParsableCommand {
                 summary: report.summary,
                 complete: report.complete,
                 skippedChecks: report.skippedChecks,
-                elapsedMilliseconds: totalElapsed
+                elapsedMilliseconds: totalElapsed,
+                scannedSwiftFileCount: report.scannedSwiftFileCount
             )
 
             if let maxDuration, Double(totalElapsed) / 1000.0 > maxDuration {

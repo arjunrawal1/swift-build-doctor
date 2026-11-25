@@ -62,13 +62,19 @@ public enum TerminalReport {
         }
 
         // 2. Scan summary line.
-        let totalFiles = report.schemes.map(\.summary.uniqueSwiftFiles).max() ?? 0
-        let totalSwiftLines = report.schemes.map(\.summary.totals.swiftLines).max() ?? 0
-        let totalModules = report.schemes.map(\.summary.modules.count).max() ?? 0
         let elapsedSec = Double(report.elapsedMilliseconds) / 1000.0
-        lines.append(
-            "\(style.green("✔")) Scanned \(formatCount(totalFiles)) Swift \(totalFiles == 1 ? "file" : "files") (\(formatCompactLines(totalSwiftLines)) lines, \(formatCount(totalModules)) \(totalModules == 1 ? "module" : "modules")) in \(String(format: "%.1fs", elapsedSec))"
-        )
+        if let diffCount = report.scannedSwiftFileCount {
+            lines.append(
+                "\(style.green("✔")) Scanned \(formatCount(diffCount)) changed Swift \(diffCount == 1 ? "file" : "files") (scope: \(report.mode)) in \(String(format: "%.1fs", elapsedSec))"
+            )
+        } else {
+            let totalFiles = report.schemes.map(\.summary.uniqueSwiftFiles).max() ?? 0
+            let totalSwiftLines = report.schemes.map(\.summary.totals.swiftLines).max() ?? 0
+            let totalModules = report.schemes.map(\.summary.modules.count).max() ?? 0
+            lines.append(
+                "\(style.green("✔")) Scanned \(formatCount(totalFiles)) Swift \(totalFiles == 1 ? "file" : "files") (\(formatCompactLines(totalSwiftLines)) lines, \(formatCount(totalModules)) \(totalModules == 1 ? "module" : "modules")) in \(String(format: "%.1fs", elapsedSec))"
+            )
+        }
         lines.append("")
 
         // 3. Per-scheme header, Score, pillar breakdown, and top-fix projection.

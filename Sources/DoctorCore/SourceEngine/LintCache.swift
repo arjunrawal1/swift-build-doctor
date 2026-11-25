@@ -85,11 +85,12 @@ public final class LintCache: @unchecked Sendable {
     public struct Entry: Codable, Sendable {
         public let cacheFormatVersion: Int
         public let imports: [String]
+        public let exportedImports: [String]
         public let requiredReasonAPIs: [String]
         public let findings: [CachedFinding]
         public let inlineSuppressed: [String: String]
 
-        public static let currentFormatVersion = 1
+        public static let currentFormatVersion = 2
     }
 
     public let directory: String?

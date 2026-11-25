@@ -88,6 +88,11 @@ public struct BlockingCooperativeThreadRule: SourceRule {
             if qualified == "Thread.sleep" || qualified == "Foundation.Thread.sleep" {
                 report(node, api: "Thread.sleep", fix: "Replace `Thread.sleep` with `try await Task.sleep(for: ...)` so the cooperative thread is yielded.")
             } else if callee == "usleep" || (callee == "sleep" && node.calledExpression.is(DeclReferenceExprSyntax.self)) {
+                // Skip awaited async calls (e.g. `try? await sleep(.milliseconds(500))` calling an injected async closure)
+                // and Duration-style / labeled non-POSIX calls (`sleep(for:)`, `sleep(.seconds(1))`).
+                if isDirectlyAwaited(node) || isDurationStyleSleep(node) {
+                    return .visitChildren
+                }
                 report(node, api: "\(callee)()", fix: "Replace `\(callee)()` with `try await Task.sleep(for: ...)`.")
             } else if callee == "wait", let member = node.calledExpression.as(MemberAccessExprSyntax.self) {
                 let base = member.base?.trimmedDescription.lowercased() ?? ""
@@ -113,6 +118,36 @@ public struct BlockingCooperativeThreadRule: SourceRule {
             if entersAsync {
                 asyncDepth = max(0, asyncDepth - 1)
             }
+        }
+
+        private func isDirectlyAwaited(_ node: FunctionCallExprSyntax) -> Bool {
+            var current = node.parent
+            while let parent = current {
+                if parent.is(AwaitExprSyntax.self) {
+                    return true
+                }
+                if parent.is(TryExprSyntax.self) || parent.is(TupleExprSyntax.self) || parent.is(LabeledExprSyntax.self) {
+                    current = parent.parent
+                    continue
+                }
+                break
+            }
+            return false
+        }
+
+        private func isDurationStyleSleep(_ node: FunctionCallExprSyntax) -> Bool {
+            // POSIX `sleep(_: UInt32)` / `usleep(_: useconds_t)` take a single unlabeled integer argument.
+            guard node.arguments.count == 1, let arg = node.arguments.first else {
+                return true
+            }
+            if arg.label != nil {
+                return true
+            }
+            let argText = arg.expression.trimmedDescription
+            if argText.hasPrefix(".") || argText.contains("Duration.") {
+                return true
+            }
+            return false
         }
 
         private func report(_ node: FunctionCallExprSyntax, api: String, fix: String) {
@@ -159,6 +194,10 @@ public struct UncheckedSendableMutableStateRule: SourceRule {
         "lock", "mutex", "queue", "sync", "atomic",
     ]
 
+    private static let guardedPropertyWrapperAttributes = [
+        "MainActor", "Dependency", "Injected", "Inject", "Service", "Environment", "EnvironmentObject",
+    ]
+
     public func analyze(file: ParsedSourceFile, config: DoctorConfig) -> [Finding] {
         // First collect type names that get `@unchecked Sendable` via an extension in this file.
         var extendedUncheckedTypes = Set<String>()
@@ -197,16 +236,12 @@ public struct UncheckedSendableMutableStateRule: SourceRule {
         }
 
         override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
-            let name = node.name.text
-            if UncheckedSendableMutableStateRule.hasUncheckedSendable(node.inheritanceClause)
-                || extendedUncheckedTypes.contains(name)
-            {
-                checkMembers(node.memberBlock.members, typeName: name, node: node)
+            // Skip @MainActor-isolated classes and preview declarations.
+            guard !ASTHelpers.hasAttribute("MainActor", in: node.attributes),
+                  !ASTHelpers.isInsidePreview(node)
+            else {
+                return .visitChildren
             }
-            return .visitChildren
-        }
-
-        override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
             let name = node.name.text
             if UncheckedSendableMutableStateRule.hasUncheckedSendable(node.inheritanceClause)
                 || extendedUncheckedTypes.contains(name)
@@ -222,23 +257,39 @@ public struct UncheckedSendableMutableStateRule: SourceRule {
 
             for member in members {
                 guard let varDecl = member.decl.as(VariableDeclSyntax.self) else { continue }
-                let isStatic = varDecl.modifiers.contains {
-                    $0.name.tokenKind == .keyword(.static) || $0.name.tokenKind == .keyword(.class)
-                }
-                if isStatic { continue }
-
                 let declText = varDecl.trimmedDescription
+
+                // Recognize both instance and `static let` synchronization primitives.
                 if UncheckedSendableMutableStateRule.syncTypeMarkers.contains(where: { declText.contains($0) }) {
                     hasSyncPrimitive = true
                     continue
                 }
+
+                let isStatic = varDecl.modifiers.contains {
+                    $0.name.tokenKind == .keyword(.static) || $0.name.tokenKind == .keyword(.class)
+                }
+
+                // Check name-based lock hints even on `static let` (e.g. `static let lock = ...`).
+                let isLockNamed = varDecl.bindings.contains { binding in
+                    let lowerName = binding.pattern.trimmedDescription.lowercased()
+                    return UncheckedSendableMutableStateRule.syncNameMarkers.contains(where: { lowerName == $0 || lowerName.hasSuffix($0) })
+                }
+                if isLockNamed {
+                    hasSyncPrimitive = true
+                    continue
+                }
+
+                if isStatic { continue }
+
+                // Treat @MainActor-isolated properties and DI property wrappers (@Dependency, etc.) as guarded.
+                if UncheckedSendableMutableStateRule.guardedPropertyWrapperAttributes.contains(where: {
+                    ASTHelpers.hasAttribute($0, in: varDecl.attributes)
+                }) {
+                    continue
+                }
+
                 for binding in varDecl.bindings {
                     let propName = binding.pattern.trimmedDescription
-                    let lowerName = propName.lowercased()
-                    if UncheckedSendableMutableStateRule.syncNameMarkers.contains(where: { lowerName == $0 || lowerName.hasSuffix($0) }) {
-                        hasSyncPrimitive = true
-                        continue
-                    }
                     if varDecl.bindingSpecifier.tokenKind == .keyword(.var),
                        !ASTHelpers.isComputedProperty(varDecl)
                     {
@@ -519,6 +570,7 @@ public struct TaskDetachedWithoutReasonRule: SourceRule {
         let file: ParsedSourceFile
         let metadata: RuleMetadata
         var uiContextDepth = 0
+        var nonisolatedDepth = 0
         var findings = [Finding]()
 
         init(file: ParsedSourceFile, metadata: RuleMetadata) {
@@ -564,6 +616,8 @@ public struct TaskDetachedWithoutReasonRule: SourceRule {
         override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
             if ASTHelpers.hasAttribute("MainActor", in: node.attributes) {
                 uiContextDepth += 1
+            } else if node.modifiers.contains(where: { $0.name.tokenKind == .keyword(.nonisolated) }) {
+                nonisolatedDepth += 1
             }
             return .visitChildren
         }
@@ -571,6 +625,8 @@ public struct TaskDetachedWithoutReasonRule: SourceRule {
         override func visitPost(_ node: FunctionDeclSyntax) {
             if ASTHelpers.hasAttribute("MainActor", in: node.attributes) {
                 uiContextDepth = max(0, uiContextDepth - 1)
+            } else if node.modifiers.contains(where: { $0.name.tokenKind == .keyword(.nonisolated) }) {
+                nonisolatedDepth = max(0, nonisolatedDepth - 1)
             }
         }
 
@@ -580,6 +636,8 @@ public struct TaskDetachedWithoutReasonRule: SourceRule {
             }
             let hasExplicitPriority = node.arguments.contains { $0.label?.text == "priority" }
             let isStored = isResultAssignedOrReturned(node)
+            let isImmediatelyAwaited = isAwaitedDetachedTask(node)
+            let inUIContext = uiContextDepth > 0 && nonisolatedDepth == 0
             let capturesSelfStrongly: Bool = {
                 guard let closure = ASTHelpers.closures(of: node).first else { return false }
                 let captureText = closure.signature?.capture?.trimmedDescription ?? ""
@@ -589,10 +647,31 @@ public struct TaskDetachedWithoutReasonRule: SourceRule {
                 return SelfReferenceFinder.containsSelf(in: closure.statements)
             }()
 
-            if capturesSelfStrongly || (uiContextDepth > 0 && (!hasExplicitPriority || !isStored)) {
-                let reason = capturesSelfStrongly
-                    ? "`Task.detached` captures `self` strongly and strips inherited isolation and task-locals."
-                    : "`Task.detached` in `@MainActor`/UI code lacks explicit priority/cancellation tracking and drops inherited context."
+            // Skip intentional off-actor offloads: `await Task.detached(priority: ...) { ... }.value`
+            if isImmediatelyAwaited && hasExplicitPriority && !capturesSelfStrongly {
+                return .visitChildren
+            }
+
+            if capturesSelfStrongly {
+                findings.append(file.makeFinding(
+                    metadata: metadata,
+                    node: node,
+                    message: "`Task.detached` captures `self` strongly and strips inherited isolation and task-locals.",
+                    fixSummary: "Use structured concurrency (`TaskGroup`/`async let`), a nonisolated async helper, or capture `[weak self]`.",
+                    fixSteps: [
+                        "Replace `Task.detached` with `Task { ... }` or move background work into a `nonisolated` async function / actor.",
+                        "If detached execution is genuinely required, avoid strongly capturing `self`, pass an explicit `priority:`, and store the handle for cancellation.",
+                    ]
+                ))
+            } else if inUIContext && (!hasExplicitPriority || !isStored) {
+                let reason: String
+                if !hasExplicitPriority && !isStored {
+                    reason = "`Task.detached` in `@MainActor`/UI code omits an explicit `priority:` and cancellation handle, dropping inherited context."
+                } else if !hasExplicitPriority {
+                    reason = "`Task.detached` in `@MainActor`/UI code omits an explicit `priority:` and drops inherited isolation."
+                } else {
+                    reason = "`Task.detached` in `@MainActor`/UI code is not stored for cancellation and drops inherited isolation."
+                }
                 findings.append(file.makeFinding(
                     metadata: metadata,
                     node: node,
@@ -600,11 +679,30 @@ public struct TaskDetachedWithoutReasonRule: SourceRule {
                     fixSummary: "Use structured concurrency (`TaskGroup`/`async let`), a nonisolated async helper, or `Task { ... }`.",
                     fixSteps: [
                         "Replace `Task.detached` with `Task { ... }` or move background work into a `nonisolated` async function / actor.",
-                        "If detached execution is genuinely required, pass an explicit `priority:` and store the handle for cancellation.",
+                        "If detached execution is genuinely required, pass an explicit `priority:` and store the handle for cancellation (or `await` its `.value`).",
                     ]
                 ))
             }
             return .visitChildren
+        }
+
+        private func isAwaitedDetachedTask(_ node: FunctionCallExprSyntax) -> Bool {
+            // Matches `await Task.detached(...) { ... }.value` or `await Task.detached(...) { ... }.result`
+            var current: Syntax = Syntax(node)
+            while let parent = current.parent {
+                if parent.is(AwaitExprSyntax.self) {
+                    return true
+                }
+                if parent.is(MemberAccessExprSyntax.self)
+                    || parent.is(TryExprSyntax.self)
+                    || parent.is(TupleExprSyntax.self)
+                {
+                    current = parent
+                    continue
+                }
+                break
+            }
+            return false
         }
 
         private func isResultAssignedOrReturned(_ node: FunctionCallExprSyntax) -> Bool {

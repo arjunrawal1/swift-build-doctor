@@ -27,6 +27,34 @@ public struct SchemeAnalysis: Sendable {
     public let complete: Bool
     public let skippedChecks: [SkippedCheck]
     public let findings: [AnnotatedFinding]
+    /// Number of Swift files actually scanned when diff-scoped (`--scope files|lines|--staged`), or `nil` for full scans.
+    public let scannedSwiftFileCount: Int?
+
+    public init(
+        scheme: String,
+        configuration: String,
+        summary: ScopeSummary,
+        buildBasis: BuildBasis,
+        calibration: BuildCalibration,
+        score: HealthScore?,
+        scoreOmittedReason: String?,
+        complete: Bool,
+        skippedChecks: [SkippedCheck],
+        findings: [AnnotatedFinding],
+        scannedSwiftFileCount: Int? = nil
+    ) {
+        self.scheme = scheme
+        self.configuration = configuration
+        self.summary = summary
+        self.buildBasis = buildBasis
+        self.calibration = calibration
+        self.score = score
+        self.scoreOmittedReason = scoreOmittedReason
+        self.complete = complete
+        self.skippedChecks = skippedChecks
+        self.findings = findings
+        self.scannedSwiftFileCount = scannedSwiftFileCount
+    }
 
     public var activeFindings: [AnnotatedFinding] {
         findings.filter { !$0.accepted }
@@ -96,6 +124,8 @@ public struct AnalysisReport: Sendable {
     public let complete: Bool
     public let skippedChecks: [SkippedCheck]
     public let elapsedMilliseconds: Int
+    /// Number of Swift files actually scanned in diff-scoped runs (`--scope files|lines|--staged`), or `nil` for full scans.
+    public let scannedSwiftFileCount: Int?
 
     public init(
         directory: String,
@@ -106,7 +136,8 @@ public struct AnalysisReport: Sendable {
         summary: ReportSummary,
         complete: Bool,
         skippedChecks: [SkippedCheck],
-        elapsedMilliseconds: Int
+        elapsedMilliseconds: Int,
+        scannedSwiftFileCount: Int? = nil
     ) {
         self.directory = directory
         self.projectName = projectName
@@ -117,6 +148,7 @@ public struct AnalysisReport: Sendable {
         self.complete = complete
         self.skippedChecks = skippedChecks
         self.elapsedMilliseconds = elapsedMilliseconds
+        self.scannedSwiftFileCount = scannedSwiftFileCount
     }
 
     /// Exit code according to the configured blocking level, CI failure contexts, and optional `--warning-exit-code`.
@@ -304,6 +336,9 @@ public struct AnalysisEngine: Sendable {
 
         let complete = schemeReports.allSatisfy(\.complete)
         let projectName = URL(fileURLWithPath: model.root).lastPathComponent
+        let scannedOverride: Int? = options.gitDiffScope != nil
+            ? (schemeReports.compactMap(\.scannedSwiftFileCount).max() ?? options.gitDiffScope?.changedFiles.count)
+            : nil
 
         return AnalysisReport(
             directory: model.root,
@@ -314,7 +349,8 @@ public struct AnalysisEngine: Sendable {
             summary: reportSummary,
             complete: complete,
             skippedChecks: allSkipped,
-            elapsedMilliseconds: options.elapsedMilliseconds
+            elapsedMilliseconds: options.elapsedMilliseconds,
+            scannedSwiftFileCount: scannedOverride
         )
     }
 
@@ -438,7 +474,8 @@ public struct AnalysisEngine: Sendable {
             summary: summary,
             complete: false,
             skippedChecks: skippedChecks,
-            elapsedMilliseconds: options.elapsedMilliseconds
+            elapsedMilliseconds: options.elapsedMilliseconds,
+            scannedSwiftFileCount: sourceAnalysis.parsedFileCount + sourceAnalysis.cachedFileCount
         )
     }
 
@@ -642,6 +679,7 @@ public struct AnalysisEngine: Sendable {
         })
 
         let complete = skippedChecks.isEmpty && !missingCheckouts
+        let scannedCount: Int? = isFileScopedDiff ? (sourceAnalysis.parsedFileCount + sourceAnalysis.cachedFileCount) : nil
         return SchemeAnalysis(
             scheme: summary.scope.scheme.name,
             configuration: summary.scope.configuration,
@@ -652,7 +690,8 @@ public struct AnalysisEngine: Sendable {
             scoreOmittedReason: scoreOmittedReason,
             complete: complete,
             skippedChecks: skippedChecks,
-            findings: annotated
+            findings: annotated,
+            scannedSwiftFileCount: scannedCount
         )
     }
 

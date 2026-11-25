@@ -189,6 +189,9 @@ struct RulesCommand: ParsableCommand {
         @Argument(help: "Project directory (defaults to current directory).")
         var path: String = "."
 
+        @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+        var color: Bool?
+
         func run() throws {
             let registry = RuleRegistry.default
             guard let resolvedID = registry.resolveRuleID(rule) else {
@@ -216,6 +219,9 @@ struct RulesCommand: ParsableCommand {
         @Argument(help: "Project directory (defaults to current directory).")
         var path: String = "."
 
+        @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+        var color: Bool?
+
         func run() throws {
             let registry = RuleRegistry.default
             guard let resolved = registry.rule(matching: rule) else {
@@ -241,6 +247,9 @@ struct RulesCommand: ParsableCommand {
 
         @Argument(help: "Project directory (defaults to current directory).")
         var path: String = "."
+
+        @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+        var color: Bool?
 
         func run() throws {
             let registry = RuleRegistry.default
@@ -269,6 +278,9 @@ struct RulesCommand: ParsableCommand {
         @Argument(help: "Project directory (defaults to current directory).")
         var path: String = "."
 
+        @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+        var color: Bool?
+
         func run() throws {
             guard let pillar = Pillar.parse(category) else {
                 let valid = Pillar.allCases.map(\.rawValue).joined(separator: ", ")
@@ -293,6 +305,9 @@ struct RulesCommand: ParsableCommand {
         @Argument(help: "Project directory (defaults to current directory).")
         var path: String = "."
 
+        @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+        var color: Bool?
+
         func run() throws {
             let updatedPath = try DoctorConfigEditor.ignoreTag(tag, in: Paths.absolute(path))
             print("Added tag '\(tag)' to ignore.tags in \(updatedPath)")
@@ -310,6 +325,9 @@ struct RulesCommand: ParsableCommand {
 
         @Argument(help: "Project directory (defaults to current directory).")
         var path: String = "."
+
+        @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+        var color: Bool?
 
         func run() throws {
             let updatedPath = try DoctorConfigEditor.unignoreTag(tag, in: Paths.absolute(path))

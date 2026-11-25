@@ -49,9 +49,11 @@ enum CIWorkflowReader {
         }
 
         // Extract KEY=VALUE build setting overrides on lines mentioning xcodebuild.
+        var invokesXcodebuild = false
         for rawLine in joined.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = String(rawLine)
             if line.contains("xcodebuild") {
+                invokesXcodebuild = true
                 for token in line.split(whereSeparator: { $0.isWhitespace }) {
                     let word = token.trimmingCharacters(in: CharacterSet(charactersIn: "\"';"))
                     guard let equals = word.firstIndex(of: "=") else { continue }
@@ -78,6 +80,10 @@ enum CIWorkflowReader {
                     versions.insert(String(matched[versionRange]))
                 }
             }
+        }
+        if invokesXcodebuild, let relativePath, !info.xcodebuildFiles.contains(relativePath) {
+            info.xcodebuildFiles.append(relativePath)
+            info.xcodebuildFiles.sort()
         }
     }
 }

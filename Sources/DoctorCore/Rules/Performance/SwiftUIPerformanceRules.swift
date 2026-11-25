@@ -93,7 +93,35 @@ public struct ScrollViewEagerListRule: SourceRule {
                 guard let expr = item.item.as(ExprSyntax.self) else { continue }
                 let root = ASTHelpers.rootExpressionInChain(of: expr)
                 if let call = root.as(FunctionCallExprSyntax.self), ASTHelpers.calleeName(call) == "ForEach" {
+                    if isSmallConstantRangeForEach(call) {
+                        continue
+                    }
                     return true
+                }
+            }
+            return false
+        }
+
+        /// Skips small fixed constant ranges such as `ForEach(0..<5, id: \.self)` (N <= 10).
+        private func isSmallConstantRangeForEach(_ call: FunctionCallExprSyntax) -> Bool {
+            guard let firstArg = call.arguments.first?.expression else { return false }
+            let text = firstArg.trimmedDescription.replacingOccurrences(of: " ", with: "")
+            if let range = text.range(of: #"^(\d+)(\.\.<|\.\.\.)(\d+)$"#, options: .regularExpression) {
+                let matched = String(text[range])
+                if let sep = matched.range(of: "..<") {
+                    if let lo = Int(matched[..<sep.lowerBound]),
+                       let hi = Int(matched[sep.upperBound...]),
+                       hi >= lo && (hi - lo) <= 10
+                    {
+                        return true
+                    }
+                } else if let sep = matched.range(of: "...") {
+                    if let lo = Int(matched[..<sep.lowerBound]),
+                       let hi = Int(matched[sep.upperBound...]),
+                       hi >= lo && (hi - lo + 1) <= 10
+                    {
+                        return true
+                    }
                 }
             }
             return false
@@ -455,7 +483,7 @@ public struct GeometryReaderOveruseRule: SourceRule {
                     || node.trimmedDescription.contains("List")
                     || node.trimmedDescription.contains("ForEach")
 
-                if scrollDepth > 0 || span > 25 || wrapsScrollOrList {
+                if scrollDepth > 0 || span >= 20 || wrapsScrollOrList {
                     let detail = scrollDepth > 0
                         ? "GeometryReader is placed inside a scrolling container/cell, causing layout invalidation during scroll."
                         : "GeometryReader wraps a large view subtree (\(span) lines), risking broad layout invalidation."

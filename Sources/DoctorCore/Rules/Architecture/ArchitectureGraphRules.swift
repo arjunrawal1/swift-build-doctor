@@ -22,7 +22,7 @@ public struct UnusedDependencyRule: Rule {
 
     public func run(context: RuleContext) -> RuleOutput {
         let model = context.model
-        let importsByModule = resolveImportsByModule(context: context)
+        let (importsByModule, exportedImportsByModule) = resolveImportsByModule(context: context)
         var findings = [Finding]()
 
         for moduleID in context.summary.scope.modules {
@@ -48,6 +48,22 @@ public struct UnusedDependencyRule: Rule {
 
             // Normalize imported module names (hyphens <-> underscores).
             let normalizedImports = Set(importedModules.flatMap { [$0, $0.replacingOccurrences(of: "-", with: "_")] })
+            let isHostBundle = (module.kind == .application || module.kind == .appExtension)
+            let embeddedNames = Set(module.embeddedFrameworks)
+
+            // Collect modules re-exported by any direct dependency that `module` actually imports.
+            var reexportedByUsedDeps = Set<String>()
+            for dep in module.dependencies {
+                guard let depMod = model.modules[dep.module] else { continue }
+                let normName = depMod.name.replacingOccurrences(of: "-", with: "_")
+                if normalizedImports.contains(depMod.name) || normalizedImports.contains(normName) {
+                    let reexports = transitiveReexports(of: dep.module, model: model, exportedByModule: exportedImportsByModule)
+                    for r in reexports {
+                        reexportedByUsedDeps.insert(r)
+                        reexportedByUsedDeps.insert(r.replacingOccurrences(of: "-", with: "_"))
+                    }
+                }
+            }
 
             for dep in module.dependencies where context.summary.scope.applies(dep.platforms, to: moduleID) {
                 guard let targetMod = model.modules[dep.module] else { continue }
@@ -60,9 +76,32 @@ public struct UnusedDependencyRule: Rule {
                 }
                 if targetMod.sources.isEmpty { continue }
 
+                // Host app / extension targets frequently link or embed dynamic frameworks and transitive
+                // package products required at link/embed time even without a direct `import` in host files.
+                if isHostBundle {
+                    if model.dynamicModules.contains(dep.module)
+                        || embeddedNames.contains(targetMod.name)
+                        || targetMod.kind == .dynamicLibrary
+                        || (targetMod.id.package != nil && isReachableViaOtherDependency(dep.module, of: module, model: model))
+                    {
+                        continue
+                    }
+                }
+
                 let depName = targetMod.name
                 let normalizedDep = depName.replacingOccurrences(of: "-", with: "_")
                 if normalizedImports.contains(depName) || normalizedImports.contains(normalizedDep) {
+                    continue
+                }
+
+                // Respect `@_exported import`:
+                // 1. If `dep` re-exports a module that `module` imports, `dep` is supplying it.
+                let depReexports = transitiveReexports(of: dep.module, model: model, exportedByModule: exportedImportsByModule)
+                if depReexports.contains(where: { normalizedImports.contains($0) || normalizedImports.contains($0.replacingOccurrences(of: "-", with: "_")) }) {
+                    continue
+                }
+                // 2. If another imported dependency already `@_exported import`s `dep`, `module` consumes `dep` via re-export.
+                if reexportedByUsedDeps.contains(depName) || reexportedByUsedDeps.contains(normalizedDep) {
                     continue
                 }
 
@@ -110,14 +149,16 @@ public struct UnusedDependencyRule: Rule {
         return RuleOutput(findings: findings)
     }
 
-    private func resolveImportsByModule(context: RuleContext) -> [ModuleID: Set<String>] {
-        if let precomputed = context.sourceAnalysis?.importsByModule, !precomputed.isEmpty {
-            return precomputed
+    private func resolveImportsByModule(context: RuleContext) -> (imports: [ModuleID: Set<String>], exported: [ModuleID: Set<String>]) {
+        if let analysis = context.sourceAnalysis, !analysis.importsByModule.isEmpty {
+            return (analysis.importsByModule, analysis.exportedImportsByModule)
         }
-        var result = [ModuleID: Set<String>]()
+        var imports = [ModuleID: Set<String>]()
+        var exported = [ModuleID: Set<String>]()
         for moduleID in context.summary.scope.modules {
             guard let module = context.model.modules[moduleID], module.origin.isFirstParty else { continue }
             var set = Set<String>()
+            var exp = Set<String>()
             for source in module.sources where source.language == .swift {
                 if let text = try? String(contentsOfFile: source.path, encoding: .utf8) {
                     let parsed = ParsedSourceFile(
@@ -127,11 +168,51 @@ public struct UnusedDependencyRule: Rule {
                         fileContext: .production
                     )
                     set.formUnion(parsed.imports)
+                    exp.formUnion(parsed.exportedImports)
                 }
             }
-            result[moduleID] = set
+            imports[moduleID] = set
+            exported[moduleID] = exp
+        }
+        return (imports, exported)
+    }
+
+    private func transitiveReexports(
+        of root: ModuleID,
+        model: BuildModel,
+        exportedByModule: [ModuleID: Set<String>]
+    ) -> Set<String> {
+        var result = Set<String>()
+        var queue = [root]
+        var visited = Set<ModuleID>()
+        while let current = queue.popLast() {
+            guard visited.insert(current).inserted else { continue }
+            let direct = exportedByModule[current] ?? []
+            result.formUnion(direct)
+            if let mod = model.modules[current] {
+                for dep in mod.dependencies {
+                    if let depMod = model.modules[dep.module],
+                       direct.contains(depMod.name) || direct.contains(depMod.name.replacingOccurrences(of: "-", with: "_"))
+                    {
+                        queue.append(dep.module)
+                    }
+                }
+            }
         }
         return result
+    }
+
+    private func isReachableViaOtherDependency(_ target: ModuleID, of host: Module, model: BuildModel) -> Bool {
+        var queue = host.dependencies.map(\.module).filter { $0 != target }
+        var visited = Set<ModuleID>()
+        while let current = queue.popLast() {
+            guard visited.insert(current).inserted else { continue }
+            if current == target { return true }
+            if let mod = model.modules[current] {
+                queue.append(contentsOf: mod.dependencies.map(\.module))
+            }
+        }
+        return false
     }
 
     private func extractObjCImports(from text: String) -> Set<String> {

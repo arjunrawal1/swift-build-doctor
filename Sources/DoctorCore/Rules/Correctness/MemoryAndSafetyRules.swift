@@ -57,6 +57,10 @@ public struct UnmanagedObserverTeardownRule: SourceRule {
             if callee == "addObserver",
                call.arguments.contains(where: { $0.label?.text == "forName" })
             {
+                // Skip tokens implicitly returned from a value-producing closure (e.g. `items.map { NotificationCenter.default.addObserver(...) }`).
+                if isImplicitlyReturnedFromClosure(node) {
+                    return .visitChildren
+                }
                 findings.append(file.makeFinding(
                     metadata: metadata,
                     node: call,
@@ -68,6 +72,9 @@ public struct UnmanagedObserverTeardownRule: SourceRule {
                     ]
                 ))
             } else if callee == "sink", call.calledExpression.is(MemberAccessExprSyntax.self) {
+                if isImplicitlyReturnedFromClosure(node) {
+                    return .visitChildren
+                }
                 // If `.store(in:)` were chained, the outermost statement call would be `store`, not `sink`.
                 findings.append(file.makeFinding(
                     metadata: metadata,
@@ -77,10 +84,17 @@ public struct UnmanagedObserverTeardownRule: SourceRule {
                     fixSteps: ["Append `.store(in: &cancellables)` to the `.sink` call."]
                 ))
             } else if callee == "scheduledTimer", qualified.contains("Timer") {
+                if isImplicitlyReturnedFromClosure(node) {
+                    return .visitChildren
+                }
                 let isNonRepeating = call.arguments.contains {
                     $0.label?.text == "repeats" && $0.expression.trimmedDescription == "false"
                 }
-                if !isNonRepeating {
+                // Recognize self-invalidating timers whose callback calls `timer.invalidate()` or `$0.invalidate()`.
+                let selfInvalidates = ASTHelpers.closures(of: call).contains { closure in
+                    closure.statements.trimmedDescription.contains(".invalidate()")
+                }
+                if !isNonRepeating && !selfInvalidates {
                     findings.append(file.makeFinding(
                         metadata: metadata,
                         node: call,
@@ -91,6 +105,43 @@ public struct UnmanagedObserverTeardownRule: SourceRule {
                 }
             }
             return .visitChildren
+        }
+
+        /// Returns true if `item` is the final expression of a closure whose enclosing call's
+        /// result is consumed (e.g., `observers = names.map { NotificationCenter.default.addObserver(...) }`).
+        private func isImplicitlyReturnedFromClosure(_ item: CodeBlockItemSyntax) -> Bool {
+            guard let itemList = item.parent?.as(CodeBlockItemListSyntax.self),
+                  itemList.last?.id == item.id,
+                  let closure = itemList.parent?.as(ClosureExprSyntax.self)
+            else {
+                return false
+            }
+            // Locate the call receiving this closure (either trailing closure or argument).
+            var current: Syntax? = closure.parent
+            while let parent = current {
+                if let call = parent.as(FunctionCallExprSyntax.self) {
+                    let name = ASTHelpers.calleeName(call)
+                    if name == "map" || name == "compactMap" || name == "flatMap" {
+                        return true
+                    }
+                    // Also allow returning from a closure directly assigned/returned (e.g. `let factory = { ... }`).
+                    return false
+                }
+                if parent.is(InitializerClauseSyntax.self)
+                    || parent.is(ReturnStmtSyntax.self)
+                    || parent.is(SequenceExprSyntax.self)
+                {
+                    return true
+                }
+                if parent.is(LabeledExprSyntax.self) || parent.is(LabeledExprListSyntax.self)
+                    || parent.is(MultipleTrailingClosureElementSyntax.self)
+                {
+                    current = parent.parent
+                    continue
+                }
+                break
+            }
+            return false
         }
     }
 }

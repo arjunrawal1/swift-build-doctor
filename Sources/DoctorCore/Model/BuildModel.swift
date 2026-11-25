@@ -112,6 +112,8 @@ public struct CIWorkflowInfo: Sendable, Equatable {
     public var settingFiles: [String: [String]]
     /// Workflow file paths where each `xcodebuild` flag was observed.
     public var flagFiles: [String: [String]]
+    /// Workflow file paths that actually invoke `xcodebuild`.
+    public var xcodebuildFiles: [String]
 
     public init(
         files: [String] = [],
@@ -119,7 +121,8 @@ public struct CIWorkflowInfo: Sendable, Equatable {
         commandLineSettings: [String: String] = [:],
         xcodeVersions: [String] = [],
         settingFiles: [String: [String]] = [:],
-        flagFiles: [String: [String]] = [:]
+        flagFiles: [String: [String]] = [:],
+        xcodebuildFiles: [String] = []
     ) {
         self.files = files
         self.xcodebuildFlags = xcodebuildFlags
@@ -127,6 +130,7 @@ public struct CIWorkflowInfo: Sendable, Equatable {
         self.xcodeVersions = xcodeVersions
         self.settingFiles = settingFiles
         self.flagFiles = flagFiles
+        self.xcodebuildFiles = xcodebuildFiles
     }
 }
 

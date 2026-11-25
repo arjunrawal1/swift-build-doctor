@@ -137,6 +137,12 @@ public struct XcodeBuildLog: Sendable, Equatable {
         !timingSummary.isEmpty
     }
 
+    /// `true` when the build log is empty or truncated (missing both a build completion marker
+    /// and a Build Timing Summary), so it must not calibrate Build scores or upgrade basis to `log`.
+    public var isTruncatedOrEmpty: Bool {
+        buildSucceeded == nil && !hasBuildTimingSummary
+    }
+
     /// Total task-seconds reported in `Build Timing Summary`.
     public var totalTaskSeconds: Double? {
         guard !timingSummary.isEmpty else { return nil }
@@ -181,8 +187,17 @@ public struct XcodeBuildLog: Sendable, Equatable {
         coldSecondsOverride: Double? = nil,
         incrementalSecondsOverride: Double? = nil
     ) -> BuildCalibration {
+        if isTruncatedOrEmpty {
+            let incFallback = incrementalSecondsOverride
+                ?? ((incrementalLog?.isTruncatedOrEmpty == false) ? incrementalLog?.wall.totalSeconds : nil)
+            return BuildCalibration(
+                coldSeconds: coldSecondsOverride,
+                incrementalSeconds: incFallback
+            )
+        }
         let cold = coldSecondsOverride ?? wall.totalSeconds
-        let incremental = incrementalSecondsOverride ?? incrementalLog?.wall.totalSeconds
+        let incremental = incrementalSecondsOverride
+            ?? ((incrementalLog?.isTruncatedOrEmpty == false) ? incrementalLog?.wall.totalSeconds : nil)
         let taskTotal = totalTaskSeconds
         let parallelism: Double?
         if let measured = measuredParallelism {

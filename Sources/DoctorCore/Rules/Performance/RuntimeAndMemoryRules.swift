@@ -402,9 +402,9 @@ public struct AwaitInLoopRule: SourceRule {
             guard node.awaitKeyword == nil, !ASTHelpers.isInsidePreview(node) else {
                 return .visitChildren
             }
-            // Skip loops that intentionally do rate limiting / retry sleeps or early exits.
+            // Skip loops that intentionally do rate limiting / retry sleeps or sequential short-circuit searches (`return`/`break`).
             let bodyText = node.body.trimmedDescription
-            if bodyText.contains("Task.sleep") || bodyText.contains("break") {
+            if bodyText.contains("Task.sleep") || DirectExitFinder.hasDirectEarlyExit(in: node.body) {
                 return .visitChildren
             }
             // Find direct await expressions in the loop body (not inside nested closures or nested loops).
@@ -423,6 +423,31 @@ public struct AwaitInLoopRule: SourceRule {
                 ))
             }
             return .visitChildren
+        }
+    }
+
+    private final class DirectExitFinder: SyntaxVisitor {
+        var found = false
+
+        static func hasDirectEarlyExit(in body: CodeBlockSyntax) -> Bool {
+            let finder = DirectExitFinder()
+            finder.walk(body)
+            return finder.found
+        }
+
+        init() { super.init(viewMode: .sourceAccurate) }
+
+        override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+        override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+
+        override func visit(_ node: ReturnStmtSyntax) -> SyntaxVisitorContinueKind {
+            found = true
+            return .skipChildren
+        }
+
+        override func visit(_ node: BreakStmtSyntax) -> SyntaxVisitorContinueKind {
+            found = true
+            return .skipChildren
         }
     }
 
