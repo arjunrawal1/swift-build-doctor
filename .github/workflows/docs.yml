@@ -1,0 +1,65 @@
+name: Docs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'Sources/DoctorCore/Docs/**'
+      - 'Sources/DoctorCore/Rules/**'
+      - 'Schemas/**'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'Sources/DoctorCore/Docs/**'
+      - 'Sources/DoctorCore/Rules/**'
+      - 'Schemas/**'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  verify-docs:
+    name: Verify generated docs site
+    runs-on: ubuntu-24.04
+    container: swift:6.4.3-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .build
+          key: v2-${{ github.repository }}-linux-debug-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
+          restore-keys: v2-${{ github.repository }}-linux-debug-
+      - name: Regenerate docs and verify completeness
+        run: |
+          swift build --product swift-doctor
+          bin="$(swift build --show-bin-path)/swift-doctor"
+          tmp=$(mktemp -d)
+          "$bin" rules export-docs --out "$tmp" --schemas Schemas
+          test -f "$tmp/llms.txt"
+          test -f "$tmp/index.html"
+          rule_count=$(find "$tmp/rules" -mindepth 2 -name '*.html' | wc -l)
+          echo "Generated $rule_count rule pages"
+          test "$rule_count" -eq 54
+          diff -ru docs "$tmp"
+      - name: Upload Pages artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: verify-docs
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

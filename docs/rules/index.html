@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rules — swift-doctor</title>
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="../index.html">Overview</a>
+          <a href="../quick-start.html">Quick Start</a>
+          <a href="../rules/index.html" class="active">Rules (54)</a>
+          <a href="../cli.html">CLI</a>
+          <a href="../configuration.html">Config</a>
+          <a href="../ci.html">CI Action</a>
+          <a href="../corpus.html">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <h1>Diagnostic Rules (54)</h1>
+<p>Every rule targets high-signal build, runtime, concurrency, architecture, security, or accessibility outcomes with zero formatting or whitespace nitpicks.</p>
+<h2>Build (11 rules · weight 20%)</h2>
+<table>
+  <thead><tr><th>Rule ID</th><th>Title</th><th>Default</th><th>Scope</th><th>Tags</th></tr></thead>
+  <tbody>
+    <tr>
+  <td><a href="build/always-run-script.html"><code>build/always-run-script</code></a></td>
+  <td>Run Script build phase runs on every incremental build</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">xcode</span> <span class="tag">incremental</span> <span class="tag">scripts</span></td>
+</tr>
+<tr>
+  <td><a href="build/debug-settings.html"><code>build/debug-settings</code></a></td>
+  <td>Slow Debug build settings</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">xcode</span> <span class="tag">debug</span> <span class="tag">incremental</span> <span class="tag">ci</span></td>
+</tr>
+<tr>
+  <td><a href="build/dependency-chain.html"><code>build/dependency-chain</code></a></td>
+  <td>Deep or heavy first-party dependency chain</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">architecture</span> <span class="tag">cold-build</span> <span class="tag">modularization</span></td>
+</tr>
+<tr>
+  <td><a href="build/duplicate-compilation.html"><code>build/duplicate-compilation</code></a></td>
+  <td>Source files compiled by multiple targets</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">xcode</span> <span class="tag">spm</span> <span class="tag">cold-build</span> <span class="tag">incremental</span></td>
+</tr>
+<tr>
+  <td><a href="build/fixed-overhead.html"><code>build/fixed-overhead</code></a></td>
+  <td>Serial fixed build overhead before compilation starts</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">dependencies</span> <span class="tag">spm</span> <span class="tag">ci</span> <span class="tag">cold-build</span> <span class="tag">incremental</span></td>
+</tr>
+<tr>
+  <td><a href="build/generated-code.html"><code>build/generated-code</code></a></td>
+  <td>Large generated Swift code compiled inline</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">codegen</span> <span class="tag">graphql</span> <span class="tag">protobuf</span> <span class="tag">cold-build</span></td>
+</tr>
+<tr>
+  <td><a href="build/macro-toolchain.html"><code>build/macro-toolchain</code></a></td>
+  <td>swift-syntax compiled from source for Swift macros</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">spm</span> <span class="tag">macros</span> <span class="tag">cold-build</span> <span class="tag">ci</span></td>
+</tr>
+<tr>
+  <td><a href="build/oversized-module.html"><code>build/oversized-module</code></a></td>
+  <td>Oversized first-party Swift module</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">architecture</span> <span class="tag">incremental</span> <span class="tag">modularization</span></td>
+</tr>
+<tr>
+  <td><a href="build/rebuild-fanout.html"><code>build/rebuild-fanout</code></a></td>
+  <td>High incremental rebuild fanout module</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">incremental</span> <span class="tag">git</span> <span class="tag">modularization</span></td>
+</tr>
+<tr>
+  <td><a href="build/slow-type-check.html"><code>build/slow-type-check</code></a></td>
+  <td>Slow Swift type-checking functions or expressions</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">type-check</span> <span class="tag">swift</span> <span class="tag">incremental</span> <span class="tag">cold-build</span></td>
+</tr>
+<tr>
+  <td><a href="build/third-party-source.html"><code>build/third-party-source</code></a></td>
+  <td>Third-party packages compiled from source</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">spm</span> <span class="tag">ci</span> <span class="tag">xcframework</span> <span class="tag">cold-build</span></td>
+</tr>
+  </tbody>
+</table>
+<h2>Performance (12 rules · weight 20%)</h2>
+<table>
+  <thead><tr><th>Rule ID</th><th>Title</th><th>Default</th><th>Scope</th><th>Tags</th></tr></thead>
+  <tbody>
+    <tr>
+  <td><a href="performance/anyview-type-erasure.html"><code>performance/anyview-type-erasure</code></a></td>
+  <td>AnyView type erasure in SwiftUI view hierarchy</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">swiftui</span></td>
+</tr>
+<tr>
+  <td><a href="performance/await-in-loop.html"><code>performance/await-in-loop</code></a></td>
+  <td>Sequential await inside for loop</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">runtime</span> <span class="tag">concurrency</span></td>
+</tr>
+<tr>
+  <td><a href="performance/excessive-dynamic-frameworks.html"><code>performance/excessive-dynamic-frameworks</code></a></td>
+  <td>App embeds excessive app-only dynamic frameworks</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">launch</span></td>
+</tr>
+<tr>
+  <td><a href="performance/expensive-alloc-in-body.html"><code>performance/expensive-alloc-in-body</code></a></td>
+  <td>Expensive formatter or codec allocated in render path</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">swiftui</span> <span class="tag">memory</span></td>
+</tr>
+<tr>
+  <td><a href="performance/foreach-nonconstant-views.html"><code>performance/foreach-nonconstant-views</code></a></td>
+  <td>Non-constant view count directly inside lazy ForEach</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">swiftui</span></td>
+</tr>
+<tr>
+  <td><a href="performance/geometry-reader-overuse.html"><code>performance/geometry-reader-overuse</code></a></td>
+  <td>GeometryReader wrapping large subtree or scroll cell</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">swiftui</span></td>
+</tr>
+<tr>
+  <td><a href="performance/inefficient-collection-chain.html"><code>performance/inefficient-collection-chain</code></a></td>
+  <td>Inefficient chained collection operation allocates intermediate arrays</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">runtime</span></td>
+</tr>
+<tr>
+  <td><a href="performance/legacy-image-context.html"><code>performance/legacy-image-context</code></a></td>
+  <td>Legacy UIGraphicsBeginImageContext wastes image memory</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">memory</span></td>
+</tr>
+<tr>
+  <td><a href="performance/main-thread-sync-io.html"><code>performance/main-thread-sync-io</code></a></td>
+  <td>Synchronous Data/String(contentsOf:) called on main actor/UI path</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">hangs</span></td>
+</tr>
+<tr>
+  <td><a href="performance/release-size-settings.html"><code>performance/release-size-settings</code></a></td>
+  <td>Suboptimal Release size/stripping build settings or ObjC +load</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">binary-size</span> <span class="tag">launch</span></td>
+</tr>
+<tr>
+  <td><a href="performance/scrollview-eager-list.html"><code>performance/scrollview-eager-list</code></a></td>
+  <td>ScrollView wraps eager VStack/HStack with ForEach</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">swiftui</span></td>
+</tr>
+<tr>
+  <td><a href="performance/unthinned-loose-assets.html"><code>performance/unthinned-loose-assets</code></a></td>
+  <td>Large loose PNG/JPEG assets outside Asset Catalogs</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">binary-size</span></td>
+</tr>
+  </tbody>
+</table>
+<h2>Correctness (11 rules · weight 20%)</h2>
+<table>
+  <thead><tr><th>Rule ID</th><th>Title</th><th>Default</th><th>Scope</th><th>Tags</th></tr></thead>
+  <tbody>
+    <tr>
+  <td><a href="correctness/actor-reentrancy-stale-check.html"><code>correctness/actor-reentrancy-stale-check</code></a></td>
+  <td>Actor state checked before await and mutated after suspension</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">concurrency</span> <span class="tag">swift6</span></td>
+</tr>
+<tr>
+  <td><a href="correctness/blocking-cooperative-thread.html"><code>correctness/blocking-cooperative-thread</code></a></td>
+  <td>Blocking synchronization call inside Swift concurrency async context</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">concurrency</span></td>
+</tr>
+<tr>
+  <td><a href="correctness/force-unwrap-production.html"><code>correctness/force-unwrap-production</code></a></td>
+  <td>Force unwrap (!), try!, or as! in production code</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">safety</span></td>
+</tr>
+<tr>
+  <td><a href="correctness/foreach-unstable-id.html"><code>correctness/foreach-unstable-id</code></a></td>
+  <td>ForEach uses unstable identity (offset, indices, or UUID())</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">swiftui</span></td>
+</tr>
+<tr>
+  <td><a href="correctness/observed-object-inline-init.html"><code>correctness/observed-object-inline-init</code></a></td>
+  <td>@ObservedObject initialized inline inside View</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">swiftui</span></td>
+</tr>
+<tr>
+  <td><a href="correctness/onappear-unmanaged-task.html"><code>correctness/onappear-unmanaged-task</code></a></td>
+  <td>Unmanaged Task launched inside .onAppear</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">swiftui</span> <span class="tag">concurrency</span></td>
+</tr>
+<tr>
+  <td><a href="correctness/state-mutation-in-body.html"><code>correctness/state-mutation-in-body</code></a></td>
+  <td>SwiftUI state mutated synchronously inside View.body</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">swiftui</span></td>
+</tr>
+<tr>
+  <td><a href="correctness/strong-self-escaping-cycle.html"><code>correctness/strong-self-escaping-cycle</code></a></td>
+  <td>Strong self capture inside stored escaping closure in class</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">memory</span></td>
+</tr>
+<tr>
+  <td><a href="correctness/task-detached-without-reason.html"><code>correctness/task-detached-without-reason</code></a></td>
+  <td>Task.detached strips actor isolation, priority, and task-locals</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">concurrency</span></td>
+</tr>
+<tr>
+  <td><a href="correctness/unchecked-sendable-mutable-state.html"><code>correctness/unchecked-sendable-mutable-state</code></a></td>
+  <td>@unchecked Sendable type has unguarded mutable stored state</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">swift6</span> <span class="tag">concurrency</span></td>
+</tr>
+<tr>
+  <td><a href="correctness/unmanaged-observer-teardown.html"><code>correctness/unmanaged-observer-teardown</code></a></td>
+  <td>Discarded observer, Combine cancellable, or scheduled timer</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">memory</span></td>
+</tr>
+  </tbody>
+</table>
+<h2>Architecture (6 rules · weight 15%)</h2>
+<table>
+  <thead><tr><th>Rule ID</th><th>Title</th><th>Default</th><th>Scope</th><th>Tags</th></tr></thead>
+  <tbody>
+    <tr>
+  <td><a href="architecture/deprecated-apple-api.html"><code>architecture/deprecated-apple-api</code></a></td>
+  <td>Deprecated Apple API used in active code</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">deprecation</span></td>
+</tr>
+<tr>
+  <td><a href="architecture/exported-import.html"><code>architecture/exported-import</code></a></td>
+  <td>@_exported import leaks transitive module dependency</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">modularity</span></td>
+</tr>
+<tr>
+  <td><a href="architecture/giant-view-or-function.html"><code>architecture/giant-view-or-function</code></a></td>
+  <td>Oversized SwiftUI View.body or high-complexity function</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">complexity</span> <span class="tag">swiftui</span></td>
+</tr>
+<tr>
+  <td><a href="architecture/global-mutable-state.html"><code>architecture/global-mutable-state</code></a></td>
+  <td>Unisolated global or static mutable state</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">modularity</span> <span class="tag">swift6</span></td>
+</tr>
+<tr>
+  <td><a href="architecture/orphaned-source-file.html"><code>architecture/orphaned-source-file</code></a></td>
+  <td>Swift file in active source directory is not compiled by any target</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">dead-code</span></td>
+</tr>
+<tr>
+  <td><a href="architecture/unused-dependency.html"><code>architecture/unused-dependency</code></a></td>
+  <td>Declared target or package dependency is never imported</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">dead-code</span> <span class="tag">dependencies</span></td>
+</tr>
+  </tbody>
+</table>
+<h2>Security (8 rules · weight 15%)</h2>
+<table>
+  <thead><tr><th>Rule ID</th><th>Title</th><th>Default</th><th>Scope</th><th>Tags</th></tr></thead>
+  <tbody>
+    <tr>
+  <td><a href="security/ats-arbitrary-loads.html"><code>security/ats-arbitrary-loads</code></a></td>
+  <td>Insecure App Transport Security (ATS) configuration in Info.plist</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">network</span></td>
+</tr>
+<tr>
+  <td><a href="security/hardcoded-secret.html"><code>security/hardcoded-secret</code></a></td>
+  <td>Hardcoded secret, API key, or private key in source or config</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">secrets</span></td>
+</tr>
+<tr>
+  <td><a href="security/insecure-crypto.html"><code>security/insecure-crypto</code></a></td>
+  <td>Broken cryptographic hash or cipher (MD5, SHA1, DES, 3DES, ECB)</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">crypto</span></td>
+</tr>
+<tr>
+  <td><a href="security/missing-privacy-manifest.html"><code>security/missing-privacy-manifest</code></a></td>
+  <td>Required Reason API used without PrivacyInfo.xcprivacy declaration</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>whole-scheme</td>
+  <td><span class="tag">privacy</span></td>
+</tr>
+<tr>
+  <td><a href="security/sensitive-data-in-userdefaults.html"><code>security/sensitive-data-in-userdefaults</code></a></td>
+  <td>Sensitive credential or token stored in UserDefaults / @AppStorage</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">storage</span></td>
+</tr>
+<tr>
+  <td><a href="security/sql-string-interpolation.html"><code>security/sql-string-interpolation</code></a></td>
+  <td>String interpolation passed into raw SQL execution API</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">storage</span></td>
+</tr>
+<tr>
+  <td><a href="security/unsafe-webview-or-tls.html"><code>security/unsafe-webview-or-tls</code></a></td>
+  <td>Unsafe WKWebView bridge/inspection or unvalidated TLS trust bypass</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">webview</span> <span class="tag">network</span></td>
+</tr>
+<tr>
+  <td><a href="security/weak-keychain-accessibility.html"><code>security/weak-keychain-accessibility</code></a></td>
+  <td>Deprecated kSecAttrAccessibleAlways Keychain accessibility</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">storage</span></td>
+</tr>
+  </tbody>
+</table>
+<h2>Accessibility (6 rules · weight 10%)</h2>
+<table>
+  <thead><tr><th>Rule ID</th><th>Title</th><th>Default</th><th>Scope</th><th>Tags</th></tr></thead>
+  <tbody>
+    <tr>
+  <td><a href="accessibility/fixed-font-size.html"><code>accessibility/fixed-font-size</code></a></td>
+  <td>Fixed font size breaks Dynamic Type scaling</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">dynamic-type</span></td>
+</tr>
+<tr>
+  <td><a href="accessibility/hidden-interactive-control.html"><code>accessibility/hidden-interactive-control</code></a></td>
+  <td>.accessibilityHidden(true) hides interactive control from assistive tech</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">voiceover</span></td>
+</tr>
+<tr>
+  <td><a href="accessibility/icon-button-missing-label.html"><code>accessibility/icon-button-missing-label</code></a></td>
+  <td>Icon-only Button missing accessibilityLabel</td>
+  <td><span class="sev sev-error">error</span></td>
+  <td>file-level</td>
+  <td><span class="tag">voiceover</span></td>
+</tr>
+<tr>
+  <td><a href="accessibility/image-missing-accessibility.html"><code>accessibility/image-missing-accessibility</code></a></td>
+  <td>Image missing accessibilityLabel or decorative marking</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">voiceover</span></td>
+</tr>
+<tr>
+  <td><a href="accessibility/tap-gesture-instead-of-button.html"><code>accessibility/tap-gesture-instead-of-button</code></a></td>
+  <td>.onTapGesture used on non-interactive view instead of Button</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">voiceover</span></td>
+</tr>
+<tr>
+  <td><a href="accessibility/unreduced-repeating-motion.html"><code>accessibility/unreduced-repeating-motion</code></a></td>
+  <td>Repeating animation ignores accessibilityReduceMotion</td>
+  <td><span class="sev sev-warn">warn</span></td>
+  <td>file-level</td>
+  <td><span class="tag">motion</span></td>
+</tr>
+  </tbody>
+</table>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="../llms.txt">llms.txt</a> · <a href="../schemas/report.schema.json">Report Schema</a> · <a href="../schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

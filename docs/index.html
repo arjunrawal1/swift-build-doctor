@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overview — swift-doctor</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="index.html" class="active">Overview</a>
+          <a href="quick-start.html">Quick Start</a>
+          <a href="rules/index.html">Rules (54)</a>
+          <a href="cli.html">CLI</a>
+          <a href="configuration.html">Config</a>
+          <a href="ci.html">CI Action</a>
+          <a href="corpus.html">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <h1>swift-doctor</h1>
+<p class="lead">A fast, offline-by-default diagnostic CLI that scores Swift and Xcode codebases from 0 to 100 across six outcome-driven pillars — with zero build required and zero telemetry.</p>
+<pre><code># Homebrew
+brew install arjunrawal1/tap/swift-doctor
+
+# npm / npx (prebuilt native binary, no install script)
+npx swift-doctor@latest</code></pre>
+<h2>Six Pillars, 54 Starter Rules</h2>
+<table>
+  <thead><tr><th>Pillar</th><th>Namespace</th><th>Weight</th><th>Rules</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Build</strong></td><td><code>build/*</code></td><td>20%</td><td>11</td></tr>
+<tr><td><strong>Performance</strong></td><td><code>performance/*</code></td><td>20%</td><td>12</td></tr>
+<tr><td><strong>Correctness</strong></td><td><code>correctness/*</code></td><td>20%</td><td>11</td></tr>
+<tr><td><strong>Architecture</strong></td><td><code>architecture/*</code></td><td>15%</td><td>6</td></tr>
+<tr><td><strong>Security</strong></td><td><code>security/*</code></td><td>15%</td><td>8</td></tr>
+<tr><td><strong>Accessibility</strong></td><td><code>accessibility/*</code></td><td>10%</td><td>6</td></tr>
+  </tbody>
+</table>
+<h2>Key Properties</h2>
+<ul>
+  <li><strong>Zero setup &amp; offline by default:</strong> reads XcodeGen specs, <code>.xcodeproj</code>, and standalone <code>Package.swift</code> repos on macOS and Linux without compiling or making network calls (unless <code>--fetch</code> or <code>--online</code> is passed).</li>
+  <li><strong>Honest local 0–100 score:</strong> weighted mean across active applicable pillars with top-3 fix score projections and transparent JSON math.</li>
+  <li><strong>Built for engineers and coding agents:</strong> concise terminal reports, <code>why &lt;file:line&gt;</code> code frames, schema-validated JSON, <code>swift-doctor install</code> agent skills, and a drop-in GitHub Action.</li>
+</ul>
+<p><a href="quick-start.html">Read the Quick Start →</a> · <a href="rules/index.html">Browse all 54 rules →</a> · <a href="corpus.html">View Open-Source Corpus scores →</a></p>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

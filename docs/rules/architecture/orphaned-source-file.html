@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>architecture/orphaned-source-file — swift-doctor</title>
+  <link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../../index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="../../index.html">Overview</a>
+          <a href="../../quick-start.html">Quick Start</a>
+          <a href="../../rules/index.html" class="active">Rules (54)</a>
+          <a href="../../cli.html">CLI</a>
+          <a href="../../configuration.html">Config</a>
+          <a href="../../ci.html">CI Action</a>
+          <a href="../../corpus.html">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <p class="breadcrumb"><a href="../index.html">Rules</a> / Architecture / <code>orphaned-source-file</code></p>
+<h1><code>architecture/orphaned-source-file</code></h1>
+<p class="lead">Swift file in active source directory is not compiled by any target</p>
+<table>
+  <tbody>
+    <tr><th>Pillar</th><td>Architecture</td></tr>
+    <tr><th>Default Severity</th><td><span class="sev sev-warn">warn</span></td></tr>
+    <tr><th>Confidence</th><td>high</td></tr>
+    <tr><th>Scope</th><td><code>whole-scheme</code></td></tr>
+    <tr><th>Scored</th><td>Yes</td></tr>
+    <tr><th>Required Inputs</th><td><code>project-model</code></td></tr>
+    <tr><th>Tags</th><td><code>dead-code</code></td></tr>
+    <tr><th>Fix Kinds</th><td><code>remove-or-add-source-file</code></td></tr>
+    <tr><th>Since</th><td>0.1.0</td></tr>
+  </tbody>
+</table>
+<h2>Why It Matters</h2>
+<p>Swift files sitting inside active source directories that are not members of any target accumulate dead code, confuse search/navigation, and often indicate a forgotten target membership.</p>
+<h2>How To Fix</h2>
+<p>Delete stale unreferenced Swift files or add them to their intended target.</p>
+<h2>Configure</h2>
+<pre><code># Disable or change severity in doctor.config.json
+swift-doctor rules set architecture/orphaned-source-file off
+swift-doctor rules set architecture/orphaned-source-file warn
+swift-doctor rules set architecture/orphaned-source-file error</code></pre>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="../../llms.txt">llms.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

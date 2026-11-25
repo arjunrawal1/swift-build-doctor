@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open-Source Corpus — swift-doctor</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="index.html">Overview</a>
+          <a href="quick-start.html">Quick Start</a>
+          <a href="rules/index.html">Rules (54)</a>
+          <a href="cli.html">CLI</a>
+          <a href="configuration.html">Config</a>
+          <a href="ci.html">CI Action</a>
+          <a href="corpus.html" class="active">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <h1>Open-Source Corpus Scores</h1>
+<p>Pinned open-source Swift repositories measured with <code>swift-doctor</code> on Linux x86_64 (static musl binary, warm cache):</p>
+<table>
+  <thead>
+    <tr>
+      <th>Repository</th><th>Commit</th><th>Layout</th><th>Swift Files</th><th>Warm</th>
+      <th>Score</th><th>Build</th><th>Perf</th><th>Corr</th><th>Arch</th><th>Sec</th><th>A11y</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+  <td><code>apple/swift-argument-parser</code></td>
+  <td><code>56a2bc5f</code></td>
+  <td>Pure Package.swift</td>
+  <td>96</td>
+  <td>0.04s</td>
+  <td><strong>98 Good</strong></td>
+  <td>100</td>
+  <td>100</td>
+  <td>92</td>
+  <td>96</td>
+  <td>100</td>
+  <td>n/a</td>
+</tr>
+<tr>
+  <td><code>Alamofire/Alamofire</code></td>
+  <td><code>e2b7fd32</code></td>
+  <td>.xcodeproj + Package.swift</td>
+  <td>44</td>
+  <td>0.06s</td>
+  <td><strong>96 Good</strong></td>
+  <td>100</td>
+  <td>100</td>
+  <td>83</td>
+  <td>100</td>
+  <td>97</td>
+  <td>n/a</td>
+</tr>
+<tr>
+  <td><code>kickstarter/ios-oss</code></td>
+  <td><code>b6538795</code></td>
+  <td>.xcodeproj + 7 local SPM</td>
+  <td>3044</td>
+  <td>0.34s</td>
+  <td><strong>89 Fair</strong></td>
+  <td>92</td>
+  <td>88</td>
+  <td>81</td>
+  <td>88</td>
+  <td>100</td>
+  <td>90</td>
+</tr>
+<tr>
+  <td><code>wikimedia/wikipedia-ios</code></td>
+  <td><code>102c87c0</code></td>
+  <td>.xcodeproj + 4 local SPM</td>
+  <td>1376</td>
+  <td>0.53s</td>
+  <td><strong>87 Fair</strong></td>
+  <td>100</td>
+  <td>82</td>
+  <td>72</td>
+  <td>90</td>
+  <td>90</td>
+  <td>87</td>
+</tr>
+<tr>
+  <td><code>Dimillian/IceCubesApp</code></td>
+  <td><code>98098b9c</code></td>
+  <td>.xcodeproj + 13 local SPM</td>
+  <td>1498</td>
+  <td>0.13s</td>
+  <td><strong>85 Fair</strong></td>
+  <td>97</td>
+  <td>83</td>
+  <td>72</td>
+  <td>91</td>
+  <td>91</td>
+  <td>73</td>
+</tr>
+  </tbody>
+</table>
+<p>Headless packages without SwiftUI or UIKit targets (<code>swift-argument-parser</code>, <code>Alamofire</code>) automatically mark <code>Accessibility</code> as <code>n/a</code> and re-normalize weights across the remaining five pillars.</p>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

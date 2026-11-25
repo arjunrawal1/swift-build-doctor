@@ -27,6 +27,7 @@ struct RulesCommand: ParsableCommand {
             SetCategory.self,
             IgnoreTag.self,
             UnignoreTag.self,
+            ExportDocs.self,
         ],
         defaultSubcommand: ListRules.self
     )
@@ -332,6 +333,32 @@ struct RulesCommand: ParsableCommand {
         func run() throws {
             let updatedPath = try DoctorConfigEditor.unignoreTag(tag, in: Paths.absolute(path))
             print("Removed tag '\(tag)' from ignore.tags in \(updatedPath)")
+        }
+    }
+
+    struct ExportDocs: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "export-docs",
+            abstract: "Generate the static documentation site (all 54 rule pages, schemas, corpus table, and llms.txt).",
+            shouldDisplay: false
+        )
+
+        @Option(name: .long, help: ArgumentHelp("Output directory for generated docs.", valueName: "dir"))
+        var out: String = "docs"
+
+        @Option(name: .long, help: ArgumentHelp("Optional directory containing JSON Schema files.", valueName: "dir"))
+        var schemas: String?
+
+        @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
+        var color: Bool?
+
+        func run() throws {
+            let output = try DocsGenerator.generate(
+                into: Paths.absolute(out),
+                registry: .default,
+                schemasDirectory: schemas.map { Paths.absolute($0) }
+            )
+            print("Generated \(output.totalFileCount) files (\(output.rulePageCount) rule pages + llms.txt) in \(output.outputDirectory)")
         }
     }
 }

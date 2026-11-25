@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>security/missing-privacy-manifest — swift-doctor</title>
+  <link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../../index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="../../index.html">Overview</a>
+          <a href="../../quick-start.html">Quick Start</a>
+          <a href="../../rules/index.html" class="active">Rules (54)</a>
+          <a href="../../cli.html">CLI</a>
+          <a href="../../configuration.html">Config</a>
+          <a href="../../ci.html">CI Action</a>
+          <a href="../../corpus.html">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <p class="breadcrumb"><a href="../index.html">Rules</a> / Security / <code>missing-privacy-manifest</code></p>
+<h1><code>security/missing-privacy-manifest</code></h1>
+<p class="lead">Required Reason API used without PrivacyInfo.xcprivacy declaration</p>
+<table>
+  <tbody>
+    <tr><th>Pillar</th><td>Security</td></tr>
+    <tr><th>Default Severity</th><td><span class="sev sev-warn">warn</span></td></tr>
+    <tr><th>Confidence</th><td>high</td></tr>
+    <tr><th>Scope</th><td><code>whole-scheme</code></td></tr>
+    <tr><th>Scored</th><td>Yes</td></tr>
+    <tr><th>Required Inputs</th><td><code>plist</code>, <code>source-ast</code></td></tr>
+    <tr><th>Tags</th><td><code>privacy</code></td></tr>
+    <tr><th>Fix Kinds</th><td><code>update-privacy-manifest</code></td></tr>
+    <tr><th>Since</th><td>0.1.0</td></tr>
+  </tbody>
+</table>
+<h2>Why It Matters</h2>
+<p>Apple App Store Connect requires apps and SDKs calling Required Reason APIs (UserDefaults, file timestamps, system boot time, disk space, active keyboards) to declare them in PrivacyInfo.xcprivacy.</p>
+<h2>How To Fix</h2>
+<p>Declare matching NSPrivacyAccessedAPITypes reason codes in PrivacyInfo.xcprivacy (Apple TN3183).</p>
+<h2>Configure</h2>
+<pre><code># Disable or change severity in doctor.config.json
+swift-doctor rules set security/missing-privacy-manifest off
+swift-doctor rules set security/missing-privacy-manifest warn
+swift-doctor rules set security/missing-privacy-manifest error</code></pre>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="../../llms.txt">llms.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

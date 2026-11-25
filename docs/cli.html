@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CLI Reference — swift-doctor</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="index.html">Overview</a>
+          <a href="quick-start.html">Quick Start</a>
+          <a href="rules/index.html">Rules (54)</a>
+          <a href="cli.html" class="active">CLI</a>
+          <a href="configuration.html">Config</a>
+          <a href="ci.html">CI Action</a>
+          <a href="corpus.html">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <h1>CLI Reference</h1>
+<h2>Primary Commands</h2>
+<table>
+  <thead><tr><th>Command</th><th>Description</th></tr></thead>
+  <tbody>
+    <tr><td><code>swift-doctor [path]</code></td><td>Run a 6-pillar scan, compute the 0–100 score, and print ranked findings.</td></tr>
+    <tr><td><code>swift-doctor measure [path] --scheme &lt;name&gt;</code></td><td>Run clean + incremental <code>xcodebuild</code> builds on macOS (or <code>--print</code> on any OS).</td></tr>
+    <tr><td><code>swift-doctor why &lt;file:line | id | rank&gt;</code></td><td>Inspect full evidence, source code frame, scoring math, and step-by-step fix.</td></tr>
+    <tr><td><code>swift-doctor rules list|explain|set|enable|disable|category|ignore-tag|unignore-tag</code></td><td>Browse, explain, or configure rules in <code>doctor.config.json</code>.</td></tr>
+    <tr><td><code>swift-doctor install</code> (alias <code>setup</code>)</td><td>Install coding-agent skills, optional <code>--agent-hooks</code>, <code>--staged-hook</code>, and <code>--ci</code>.</td></tr>
+    <tr><td><code>swift-doctor ci install|config|upgrade</code></td><td>Generate, configure, or upgrade <code>.github/workflows/swift-doctor.yml</code>.</td></tr>
+    <tr><td><code>swift-doctor model [path]</code></td><td>Inspect resolved modules, packages, and compiled Swift files.</td></tr>
+    <tr><td><code>swift-doctor version</code></td><td>Print version, OS, and CPU architecture.</td></tr>
+  </tbody>
+</table>
+<h2>Common Scan Flags</h2>
+<ul>
+  <li><code>--scheme &lt;name&gt;</code> (repeatable, comma-separated) · <code>--configuration &lt;Debug|Release&gt;</code> · <code>--project &lt;path&gt;</code></li>
+  <li><code>--build-log &lt;file&gt;</code> (alias <code>--log</code>) · <code>--incremental-log &lt;file&gt;</code> · <code>--cold-seconds &lt;n&gt;</code> · <code>--incremental-seconds &lt;n&gt;</code></li>
+  <li><code>--scope full|files|lines</code> · <code>--staged</code> · <code>--base &lt;ref&gt;</code> · <code>--include-untracked</code></li>
+  <li><code>--json</code> · <code>--json-out &lt;path&gt;</code> · <code>--json-compact</code> · <code>--score</code> · <code>--verbose</code></li>
+  <li><code>--blocking error|warning|none</code> · <code>--warning-exit-code &lt;code&gt;</code> · <code>--category &lt;pillar&gt;</code> · <code>--no-warnings</code></li>
+  <li><code>--no-respect-inline-disables</code> · <code>--no-cache</code> · <code>--no-parallel</code> · <code>--max-duration &lt;s&gt;</code> · <code>--no-color</code></li>
+  <li><code>--checkouts &lt;dir&gt;</code> · <code>--fetch</code> (opt-in checkout download) · <code>--online</code> (opt-in GitHub Release XCFramework lookup)</li>
+</ul>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configuration — swift-doctor</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="index.html">Overview</a>
+          <a href="quick-start.html">Quick Start</a>
+          <a href="rules/index.html">Rules (54)</a>
+          <a href="cli.html">CLI</a>
+          <a href="configuration.html" class="active">Config</a>
+          <a href="ci.html">CI Action</a>
+          <a href="corpus.html">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <h1>Configuration</h1>
+<p><code>swift-doctor</code> walks up from the scanned directory to find <code>doctor.config.json</code> or <code>doctor.config.jsonc</code> (comments and trailing commas supported). CLI flags always override config values.</p>
+<pre><code>{
+  "$schema": "https://arjunrawal1.github.io/swift-doctor/schemas/doctor.config.schema.json",
+  "schemes": ["App"],
+  "blocking": "error",
+  "categories": {
+    "Build": "error",
+    "Performance": "warn",
+    "Correctness": "error",
+    "Architecture": "warn",
+    "Security": "error",
+    "Accessibility": "warn"
+  },
+  "rules": {
+    "correctness/force-unwrap-production": "warn"
+  },
+  "ignore": {
+    "files": ["Generated/**"],
+    "targets": ["LegacyMocks"],
+    "tags": [],
+    "findings": [
+      { "id": "build/always-run-script::swiftgen", "reason": "Migrating to build plugin", "expires": "2027-03-01" }
+    ]
+  }
+}</code></pre>
+<h2>Inline Disables</h2>
+<p>Suppress individual <code>file-level</code> findings in Swift source with <code>// swift-doctor-disable-next-line &lt;rule-id&gt; -- &lt;reason&gt;</code> or block directives <code>// swift-doctor-disable</code> / <code>// swift-doctor-enable</code>. Inline-suppressed findings leave active reports and CI gates while remaining counted in the 0–100 score (neutralize with <code>--no-respect-inline-disables</code>).</p>
+<p>Download the <a href="schemas/doctor.config.schema.json">Config JSON Schema</a> and <a href="schemas/report.schema.json">Report JSON Schema</a>.</p>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

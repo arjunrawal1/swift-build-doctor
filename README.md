@@ -1,105 +1,164 @@
 # swift-doctor
 
-A local, offline-by-default health diagnostic CLI for Swift and Xcode codebases.
+A local, offline-by-default codebase health diagnostic CLI for Swift and Xcode projects.
 
-`swift-doctor` reads a repository's project files, package manifests, build settings, CI workflows, git history, and source code, and reports a ranked set of codebase health findings with a unified 0-to-100 score and concrete fixes. Nothing is built, no telemetry is collected, and no network calls are made unless `--fetch` or `--online` is explicitly passed.
+`swift-doctor` inspects XcodeGen specs, `.xcodeproj` projects, standalone `Package.swift` packages, build settings, plists, assets, git history, and Swift source ASTs to produce a **0–100 health score** and ranked, actionable findings across **six pillars** (`54` starter rules) — with zero builds required, zero telemetry, and zero network calls unless you opt in with `--fetch` or `--online`.
 
-## Status
-
-Milestone M3 is in place:
-- **6-pillar rule engine** (`Build`, `Performance`, `Correctness`, `Architecture`, `Security`, `Accessibility`) with domain tags, capability gating, and `skippedChecks` reporting.
-- **Unified local 0–100 scorer** with `static`, `log`, and `measured` Build score bases, active-pillar weight normalization, top-3 fix score projection, and anti-gaming accounting (`acceptedPoints`).
-- **11 `build/*` rules**: 9 static rules (`build/third-party-source`, `build/always-run-script`, `build/debug-settings`, `build/duplicate-compilation`, `build/macro-toolchain`, `build/generated-code`, `build/oversized-module`, `build/rebuild-fanout`, `build/dependency-chain`) plus 2 log/measured rules (`build/slow-type-check`, `build/fixed-overhead`).
-- **`xcodebuild` text-log parser & `measure` command**: parses Build Timing Summary, wall-clock phases, `-warn-long-function-bodies` / `-warn-long-expression-type-checking` warnings (with `\ ` path unescaping), and always-run script notes from `--build-log <file>` (`--log <file>`) / `--incremental-log <file>`, or runs clean + one-file-edit `xcodebuild` builds directly on macOS via `swift-doctor measure`.
-- **`doctor.config.json` / `.jsonc` configuration** with JSON Schemas (`Schemas/doctor.config.schema.json` and `Schemas/report.schema.json`).
-- **Terminal & camelCase JSON reports**, `measure`, `rules` management subcommands, `why <id>` inspection, and `model` introspection.
-
-## Usage
+## Quick Start
 
 ```bash
-# Scan the current repository (shows score, pillar breakdown, and top 3 findings)
-swift-doctor --scheme App
+# Homebrew (macOS universal & Linux x86_64/arm64)
+brew install arjunrawal1/tap/swift-doctor
 
-# Calibrate static build findings and run log rules using a captured xcodebuild CI log
-swift-doctor ./MyApp --scheme App --build-log ci-build.log --json
-
-# Combine cold + incremental logs (or --incremental-seconds) for a measured Build score
-swift-doctor ./MyApp --scheme App --build-log cold.log --incremental-log inc.log --basis measured
-
-# Run clean + one-file-edit xcodebuild builds directly on macOS (or --print on any OS)
-swift-doctor measure ./MyApp --scheme App
-swift-doctor measure ./MyApp --scheme App --print
-
-# Show every finding, fix steps, and finding IDs
-swift-doctor ./MyApp --scheme App --verbose
-
-# Emit deterministic camelCase JSON (or write to file)
-swift-doctor ./MyApp --scheme App --json
-swift-doctor ./MyApp --scheme App --json-out report.json --json-compact
-
-# Print only the 0-100 headline score
-swift-doctor ./MyApp --scheme App --score
-
-# Inspect or configure rules
-swift-doctor rules list --category Build --no-color
-swift-doctor rules explain build/slow-type-check
-swift-doctor rules set build/oversized-module off
-swift-doctor why 1 ./MyApp --scheme App
-
-# Inspect the resolved build graph directly
-swift-doctor model ./MyApp --scheme App --list modules
+# npx / npm (prebuilt native binaries, no install script)
+npx swift-doctor@latest
 ```
 
-### Exit codes
+Run from any SwiftPM package, `.xcodeproj`, or XcodeGen repository root:
+
+```bash
+swift-doctor
+```
+
+### Example Output (`apple/swift-argument-parser`)
+
+```text
+✔ Scanned 96 Swift files (18.7k lines, 10 modules) in 0.1s
+
+Swift Doctor — swift-argument-parser (scheme "swift-argument-parser", Debug)
+Score: 98 / 100 Good
+  Build 100 (static) · Performance 100 · Correctness 92 · Architecture 96 · Security 100 · Accessibility n/a
+  Top 3 fixes would bring the score to 100.
+
+45 issues (42 scored, 3 not scored)
+Build: 3 warnings
+Correctness: 34 warnings
+Architecture: 8 warnings
+```
+
+## Open-Source Corpus Scores
+
+Verified on five pinned open-source Swift repositories (Linux `x86_64` static binary, warm cache):
+
+| Repository | Pinned Commit | Layout | Swift Files | Warm | Score | Build | Perf | Corr | Arch | Sec | A11y |
+| --- | --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `apple/swift-argument-parser` | `56a2bc5f` | Pure `Package.swift` | 96 | 0.04s | **98 Good** | 100 | 100 | 92 | 96 | 100 | n/a |
+| `Alamofire/Alamofire` | `e2b7fd32` | `.xcodeproj` + SPM | 44 | 0.06s | **96 Good** | 100 | 100 | 83 | 100 | 97 | n/a |
+| `kickstarter/ios-oss` | `b6538795` | `.xcodeproj` + 7 SPM | 3,044 | 0.34s | **89 Fair** | 92 | 88 | 81 | 88 | 100 | 90 |
+| `wikimedia/wikipedia-ios` | `102c87c0` | `.xcodeproj` + 4 SPM | 1,376 | 0.53s | **87 Fair** | 100 | 82 | 72 | 90 | 90 | 87 |
+| `Dimillian/IceCubesApp` | `98098b9c` | `.xcodeproj` + 13 SPM | 1,498 | 0.13s | **85 Fair** | 97 | 83 | 72 | 91 | 91 | 73 |
+
+Pure SwiftPM libraries without SwiftUI or UIKit targets automatically mark `Accessibility` as `n/a` and re-normalize weights across the other five pillars.
+
+## Six Pillars (54 Starter Rules)
+
+| Pillar | Weight | Rules | Focus |
+| --- | ---: | ---: | --- |
+| **Build** (`build/*`) | 20% | 11 | Third-party source builds with prebuilt binaries, always-run scripts, Debug settings, duplicate compilation, macro toolchain, generated code, oversized modules, rebuild fan-out, dependency chains, slow type-checks (`--build-log`), serial pre-compile overhead |
+| **Performance** (`performance/*`) | 20% | 12 | Eager `ScrollView` stacks, non-constant lazy `ForEach`, `AnyView`, render-path allocations, `GeometryReader` overuse, main-thread sync I/O, legacy image contexts, app-only dynamic frameworks, loose unthinned images, Release size/ObjC `+load`, inefficient collection chains, `await` waterfalls |
+| **Correctness** (`correctness/*`) | 20% | 11 | `@ObservedObject` inline init, unstable `ForEach` IDs, state mutation in `body`, unmanaged `.onAppear` tasks, cooperative thread blocking, unguarded `@unchecked Sendable`, actor reentrancy stale checks, unmanaged observers/timers, escaping `self` cycles, `Task.detached`, production force unwraps |
+| **Architecture** (`architecture/*`) | 15% | 6 | Unused target/package dependencies, orphaned Swift files, `@_exported import`, giant views/functions, unisolated global mutable state, deprecated Apple APIs |
+| **Security** (`security/*`) | 15% | 8 | Hardcoded secrets/keys, sensitive `UserDefaults`/`@AppStorage`, weak Keychain accessibility, ATS arbitrary loads/weak TLS, broken crypto, SQL string interpolation, unsafe `WKWebView`/TLS bypasses, missing `PrivacyInfo.xcprivacy` required-reason declarations |
+| **Accessibility** (`accessibility/*`) | 10% | 6 | Icon-only `Button` labels, unlabelled `Image`s, `.onTapGesture` instead of `Button`, fixed font sizes breaking Dynamic Type, `.accessibilityHidden(true)` on interactive controls, unreduced repeating animations |
+
+Formatting, whitespace, and naming nitpicks are intentionally excluded.
+
+## CLI Commands
+
+```bash
+# Full scan (default shows top 3 findings; --verbose shows all)
+swift-doctor [path] [--scheme App] [--verbose]
+
+# Deterministic camelCase JSON or numeric score only
+swift-doctor [path] --json [--json-out report.json] [--json-compact]
+swift-doctor [path] --score
+
+# Diff-scoped & staged scans (file-level AST rules)
+swift-doctor --scope lines --base origin/main
+swift-doctor --staged --blocking error
+
+# Calibrate Build findings with an xcodebuild text log (or capture on macOS)
+swift-doctor [path] --scheme App --build-log ci.log
+swift-doctor measure [path] --scheme App [--print]
+
+# Inspect any finding with a highlighted source code frame & fix steps
+swift-doctor why Sources/App/FeedView.swift:42
+swift-doctor why 1
+
+# Browse, explain, or configure rules in doctor.config.json
+swift-doctor rules list [--category Security] [--tag swiftui] [--no-color]
+swift-doctor rules explain correctness/actor-reentrancy-stale-check
+swift-doctor rules set architecture/giant-view-or-function off
+
+# Set up coding-agent skills, hooks, and GitHub Actions CI
+swift-doctor install --yes [--agent-hooks] [--staged-hook] [--ci]
+swift-doctor ci install
+swift-doctor ci config --blocking error --scope lines
+swift-doctor ci upgrade
+
+# Introspect the resolved project/package module graph
+swift-doctor model [path] --scheme App --list modules
+```
+
+### Exit Codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Clean run (or only non-blocking findings) |
-| `1` | Blocking findings (per `--blocking error\|warning\|none`), invalid arguments/config, or analysis error |
-| `<code>` | Warnings present without blocking errors when `--warning-exit-code <code>` is set |
+| `0` | Clean run (or only non-blocking findings under `--blocking`) |
+| `1` | Blocking findings reached `ciFailure`, invalid input/config, or runtime error |
+| `<code>` | Warnings remain without blocking errors when `--warning-exit-code <code>` is set |
 
-### Configuration (`doctor.config.json` / `.jsonc`)
+## Configuration & Inline Disables
 
-`swift-doctor` walks up from the scanned directory to discover `doctor.config.json` or `doctor.config.jsonc` (comments and trailing commas supported). See `Schemas/doctor.config.schema.json` for all fields, including:
-- `schemes`, `configuration`, `blocking`, `warnings`, `verbose`
-- `categories` (`Build`, `Performance`, `Correctness`, `Architecture`, `Security`, `Accessibility`) and per-rule `rules` (`off` | `warn` | `error`)
-- `ignore` (`rules`, `files`, `targets`, `tags`, `overrides`, and time-bounded `findings` with `expires`)
-- `surfaces` (`cli`, `prComment`, `ciFailure`) and `thresholds`
+`swift-doctor` walks up from the scanned directory to discover `doctor.config.json` or `doctor.config.jsonc` (comments and trailing commas supported; see `Schemas/doctor.config.schema.json` and `Schemas/report.schema.json`):
 
-### Remote packages & cache
+```jsonc
+{
+  "$schema": "https://arjunrawal1.github.io/swift-doctor/schemas/doctor.config.schema.json",
+  "schemes": ["App"],
+  "blocking": "error",
+  "rules": {
+    "correctness/force-unwrap-production": "warn"
+  },
+  "ignore": {
+    "files": ["Generated/**"],
+    "findings": [
+      { "id": "build/always-run-script::swiftgen", "reason": "Migrating to build plugin", "expires": "2027-03-01" }
+    ]
+  }
+}
+```
 
-Remote package sources are looked up in `SourcePackages/checkouts` and `.build/checkouts`, or wherever `--checkouts <dir>` points. Pass `--fetch` to download pinned packages from `Package.resolved` into the local cache (`~/Library/Caches/swift-doctor` on macOS, `$XDG_CACHE_HOME/swift-doctor` or `~/.cache/swift-doctor` on Linux; override with `SWIFT_DOCTOR_CACHE`). Pass `--online` to enable optional GitHub Releases prebuilt XCFramework lookups.
+For individual `file-level` Swift findings, use `// swift-doctor-disable-next-line <rule-id> -- <reason>` or block directives `// swift-doctor-disable` / `// swift-doctor-enable`. Inline-suppressed findings stay in the 0–100 score (`acceptedPoints`); pass `--no-respect-inline-disables` for audit runs.
 
-## Building & Testing
+## GitHub Actions CI
 
-Requires Swift 6.0 or later (Xcode 16+ on macOS or a [swift.org toolchain](https://www.swift.org/install/) on Linux).
+Run `swift-doctor ci install` (or add `.github/workflows/swift-doctor.yml` directly):
+
+```yaml
+- uses: arjunrawal1/swift-doctor@v1
+  with:
+    blocking: none
+    scope: lines
+    comment: true
+    review-comments: true
+    commit-status: true
+```
+
+## Building & Testing from Source
+
+Requires Swift 6.0+ (Xcode 16+ on macOS or a [swift.org toolchain](https://www.swift.org/install/) on Linux):
 
 ```bash
 swift build
 swift test
 Scripts/smoke-test.sh "$(swift build --show-bin-path)/swift-doctor"
+Scripts/vendor.sh --check
+Scripts/generate-docs.sh
 ```
 
-Release executables are built by `Scripts/build-release.sh` and written to `dist/`:
-
-| Command | Result |
-| --- | --- |
-| `Scripts/build-release.sh macos-universal` | Universal macOS executable (`arm64` + `x86_64`). |
-| `Scripts/build-release.sh linux-x86_64` | Statically linked Linux executable (musl). |
-| `Scripts/build-release.sh linux-aarch64` | Statically linked Linux `arm64` executable (musl). |
-
-## Layout
-
-| Path | Contents |
-| --- | --- |
-| `Sources/CLI` | `swift-doctor` CLI (`analyze`, `measure`, `rules`, `why`, `model`, `version`). |
-| `Sources/DoctorCore` | Project/package loaders (`Loading`), `xcodebuild` log parser (`Log`), model & graph (`Model`, `Graph`), rule engine (`Engine`), rules (`Rules`), scorer (`Scoring`), config (`Config`), and reports (`Report`). |
-| `Schemas` | Draft 2020-12 JSON Schemas for `doctor.config.json` and `--json` reports. |
-| `Tests` | Unit, scoring, config, golden, CLI integration, and vendor patch tests. |
-| `Fixtures` | Synthetic repositories and golden expectations. |
-| `Vendor` | Patched copies of upstream packages (verified by `Scripts/vendor.sh --check`). |
-| `Scripts` | `vendor.sh`, `build-release.sh`, `smoke-test.sh`. |
+Release binaries (`Scripts/build-release.sh`): `macos-universal` (`arm64` + `x86_64`), `linux-x86_64` (static musl), and `linux-aarch64` (static musl).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The packages under `Vendor` keep their own licenses.
+MIT. See [LICENSE](LICENSE). Vendored dependencies under `Vendor/` retain their respective licenses.

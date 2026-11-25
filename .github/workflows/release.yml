@@ -1,0 +1,162 @@
+name: Release
+
+# Strictly manual or version-tag triggered; never runs automatically on pushes to main.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v0.1.0)
+        required: true
+        type: string
+      publish_npm:
+        description: Publish per-platform and wrapper packages to npm via OIDC Trusted Publishing
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  id-token: write
+
+env:
+  STATIC_SDK_URL: https://download.swift.org/swift-6.4.3-release/static-sdk/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz
+  STATIC_SDK_CHECKSUM: 529e6982974de78793c8348c1459105a772f54b464a51edf074e5b9c4bfe7c73
+
+jobs:
+  build-macos:
+    name: Build macOS universal
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build universal executable
+        run: |
+          Scripts/build-release.sh macos-universal
+          lipo -archs dist/swift-doctor-macos-universal | grep -q 'x86_64 arm64\|arm64 x86_64'
+          mkdir -p release-assets/macos
+          cp dist/swift-doctor-macos-universal release-assets/macos/swift-doctor
+          tar -C release-assets/macos -czf release-assets/swift-doctor-macos-universal.tar.gz swift-doctor
+          rm -rf release-assets/macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-universal
+          path: |
+            release-assets/swift-doctor-macos-universal.tar.gz
+            dist/swift-doctor-macos-universal
+
+  build-linux:
+    name: Build Linux static (x86_64 + aarch64)
+    runs-on: ubuntu-24.04
+    container: swift:6.4.3-noble
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install static Linux SDK
+        run: swift sdk install "$STATIC_SDK_URL" --checksum "$STATIC_SDK_CHECKSUM"
+      - name: Build x86_64 and aarch64 static executables
+        run: |
+          Scripts/build-release.sh linux-x86_64
+          Scripts/build-release.sh linux-aarch64
+          Scripts/smoke-test.sh dist/swift-doctor-linux-x86_64
+          mkdir -p release-assets/x64 release-assets/arm64
+          cp dist/swift-doctor-linux-x86_64 release-assets/x64/swift-doctor
+          cp dist/swift-doctor-linux-aarch64 release-assets/arm64/swift-doctor
+          tar -C release-assets/x64 -czf release-assets/swift-doctor-linux-x86_64.tar.gz swift-doctor
+          tar -C release-assets/arm64 -czf release-assets/swift-doctor-linux-aarch64.tar.gz swift-doctor
+          rm -rf release-assets/x64 release-assets/arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-static
+          path: |
+            release-assets/swift-doctor-linux-x86_64.tar.gz
+            release-assets/swift-doctor-linux-aarch64.tar.gz
+            dist/swift-doctor-linux-x86_64
+            dist/swift-doctor-linux-aarch64
+
+  publish:
+    name: Assemble Release, Homebrew Formula & Optional npm Publish
+    needs: [build-macos, build-linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Compute checksums and render Homebrew formula
+        id: meta
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          mkdir -p final-assets
+          cp artifacts/macos-universal/release-assets/swift-doctor-macos-universal.tar.gz final-assets/
+          cp artifacts/linux-static/release-assets/swift-doctor-linux-x86_64.tar.gz final-assets/
+          cp artifacts/linux-static/release-assets/swift-doctor-linux-aarch64.tar.gz final-assets/
+
+          (cd final-assets && sha256sum swift-doctor-*.tar.gz > SHA256SUMS.txt)
+          cat final-assets/SHA256SUMS.txt
+
+          MACOS_SHA=$(awk '/macos-universal/ {print $1}' final-assets/SHA256SUMS.txt)
+          LINUX_X64_SHA=$(awk '/linux-x86_64/ {print $1}' final-assets/SHA256SUMS.txt)
+          LINUX_ARM64_SHA=$(awk '/linux-aarch64/ {print $1}' final-assets/SHA256SUMS.txt)
+
+          Scripts/render-homebrew-formula.sh \
+            --version "$VERSION" \
+            --macos-sha256 "$MACOS_SHA" \
+            --linux-x64-sha256 "$LINUX_X64_SHA" \
+            --linux-arm64-sha256 "$LINUX_ARM64_SHA" \
+            --out final-assets/swift-doctor.rb
+
+      - name: Run clean-directory npm smoke test
+        run: Scripts/npm-smoke-test.sh artifacts/linux-static/dist/swift-doctor-linux-x86_64
+
+      - name: Create GitHub Release with binaries, checksums, and Homebrew formula
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.meta.outputs.tag }}" \
+            final-assets/swift-doctor-macos-universal.tar.gz \
+            final-assets/swift-doctor-linux-x86_64.tar.gz \
+            final-assets/swift-doctor-linux-aarch64.tar.gz \
+            final-assets/SHA256SUMS.txt \
+            final-assets/swift-doctor.rb \
+            --title "swift-doctor ${{ steps.meta.outputs.tag }}" \
+            --generate-notes
+
+      - name: Publish npm packages with OIDC Trusted Publishing
+        if: github.event_name == 'push' || inputs.publish_npm == true
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          for pkg in swift-doctor swift-doctor-darwin swift-doctor-linux-x64 swift-doctor-linux-arm64; do
+            node -e '
+              const fs = require("node:fs");
+              const p = process.argv[1];
+              const v = process.argv[2];
+              const d = JSON.parse(fs.readFileSync(p, "utf8"));
+              d.version = v;
+              if (d.optionalDependencies) {
+                for (const k of Object.keys(d.optionalDependencies)) d.optionalDependencies[k] = v;
+              }
+              fs.writeFileSync(p, JSON.stringify(d, null, 2) + "\n");
+            ' "npm/$pkg/package.json" "$VERSION"
+          done
+
+          mkdir -p npm/swift-doctor-darwin/bin npm/swift-doctor-linux-x64/bin npm/swift-doctor-linux-arm64/bin
+          cp artifacts/macos-universal/dist/swift-doctor-macos-universal npm/swift-doctor-darwin/bin/swift-doctor
+          cp artifacts/linux-static/dist/swift-doctor-linux-x86_64 npm/swift-doctor-linux-x64/bin/swift-doctor
+          cp artifacts/linux-static/dist/swift-doctor-linux-aarch64 npm/swift-doctor-linux-arm64/bin/swift-doctor
+          chmod +x npm/swift-doctor-*/bin/swift-doctor npm/swift-doctor/bin/swift-doctor.js
+
+          for dir in npm/swift-doctor-darwin npm/swift-doctor-linux-x64 npm/swift-doctor-linux-arm64 npm/swift-doctor; do
+            (cd "$dir" && npm publish --provenance --access public)
+          done

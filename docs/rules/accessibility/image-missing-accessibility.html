@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>accessibility/image-missing-accessibility — swift-doctor</title>
+  <link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../../index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="../../index.html">Overview</a>
+          <a href="../../quick-start.html">Quick Start</a>
+          <a href="../../rules/index.html" class="active">Rules (54)</a>
+          <a href="../../cli.html">CLI</a>
+          <a href="../../configuration.html">Config</a>
+          <a href="../../ci.html">CI Action</a>
+          <a href="../../corpus.html">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <p class="breadcrumb"><a href="../index.html">Rules</a> / Accessibility / <code>image-missing-accessibility</code></p>
+<h1><code>accessibility/image-missing-accessibility</code></h1>
+<p class="lead">Image missing accessibilityLabel or decorative marking</p>
+<table>
+  <tbody>
+    <tr><th>Pillar</th><td>Accessibility</td></tr>
+    <tr><th>Default Severity</th><td><span class="sev sev-warn">warn</span></td></tr>
+    <tr><th>Confidence</th><td>medium</td></tr>
+    <tr><th>Scope</th><td><code>file-level</code></td></tr>
+    <tr><th>Scored</th><td>Yes</td></tr>
+    <tr><th>Required Inputs</th><td><code>source-ast</code></td></tr>
+    <tr><th>Tags</th><td><code>voiceover</code></td></tr>
+    <tr><th>Fix Kinds</th><td><code>add-accessibility-label</code></td></tr>
+    <tr><th>Since</th><td>0.1.0</td></tr>
+  </tbody>
+</table>
+<h2>Why It Matters</h2>
+<p>Unlabelled SwiftUI Images read raw asset or SF Symbol filenames aloud in VoiceOver unless given a label, marked decorative, or enclosed in a labelled control.</p>
+<h2>How To Fix</h2>
+<p>Add `.accessibilityLabel(...)` for meaningful images or `.accessibilityHidden(true)` / `Image(decorative:)` for decorative images.</p>
+<h2>Configure</h2>
+<pre><code># Disable or change severity in doctor.config.json
+swift-doctor rules set accessibility/image-missing-accessibility off
+swift-doctor rules set accessibility/image-missing-accessibility warn
+swift-doctor rules set accessibility/image-missing-accessibility error</code></pre>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="../../llms.txt">llms.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

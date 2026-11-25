@@ -1,0 +1,39 @@
+{
+  "name": "swift-doctor",
+  "version": "0.1.0",
+  "description": "Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/arjunrawal1/swift-doctor.git"
+  },
+  "homepage": "https://arjunrawal1.github.io/swift-doctor/",
+  "keywords": [
+    "swift",
+    "xcode",
+    "ios",
+    "macos",
+    "swiftpm",
+    "swiftui",
+    "linter",
+    "build-time",
+    "diagnostics"
+  ],
+  "bin": {
+    "swift-doctor": "bin/swift-doctor.js"
+  },
+  "files": [
+    "bin/swift-doctor.js"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@swift-doctor/darwin": "0.1.0",
+    "@swift-doctor/linux-x64": "0.1.0",
+    "@swift-doctor/linux-arm64": "0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

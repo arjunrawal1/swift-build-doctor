@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CI Integration — swift-doctor</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="index.html">Overview</a>
+          <a href="quick-start.html">Quick Start</a>
+          <a href="rules/index.html">Rules (54)</a>
+          <a href="cli.html">CLI</a>
+          <a href="configuration.html">Config</a>
+          <a href="ci.html" class="active">CI Action</a>
+          <a href="corpus.html">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <h1>GitHub Actions CI Integration</h1>
+<p>Install the advisory PR workflow in one command:</p>
+<pre><code>swift-doctor ci install</code></pre>
+<p>This writes <code>.github/workflows/swift-doctor.yml</code> invoking the composite GitHub Action with advisory defaults (<code>blocking: none</code>), sticky PR score comments, inline PR review comments on changed Swift lines, and a commit status check:</p>
+<pre><code>name: Swift Doctor
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+  statuses: write
+
+jobs:
+  swift-doctor:
+    name: Swift Doctor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: arjunrawal1/swift-doctor@v1
+        with:
+          blocking: none
+          scope: lines
+          comment: true
+          review-comments: true
+          commit-status: true</code></pre>
+<p>Update settings any time with <code>swift-doctor ci config --blocking error --scope lines</code> or bump the Action version with <code>swift-doctor ci upgrade</code>.</p>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

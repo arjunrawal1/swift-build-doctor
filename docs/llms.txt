@@ -1,0 +1,90 @@
+# swift-doctor
+
+> Local, offline-by-default Swift and Xcode codebase health diagnostic CLI (6 pillars, 54 rules, unified 0-100 score, deterministic camelCase JSON).
+
+## Quick Start
+- Install via Homebrew: `brew install arjunrawal1/tap/swift-doctor`
+- Run via npx: `npx swift-doctor@latest`
+- JSON report: `swift-doctor --json --blocking none`
+- Inspect finding with code frame: `swift-doctor why <file:line | finding-id>`
+- Diff-scoped scan: `swift-doctor --scope lines --blocking none` or `swift-doctor --staged`
+- Install coding-agent skill: `swift-doctor install --yes`
+- Install GitHub Actions CI: `swift-doctor ci install`
+
+## Documentation Pages
+- Overview: https://arjunrawal1.github.io/swift-doctor/index.html
+- Quick Start: https://arjunrawal1.github.io/swift-doctor/quick-start.html
+- CLI Reference: https://arjunrawal1.github.io/swift-doctor/cli.html
+- Configuration: https://arjunrawal1.github.io/swift-doctor/configuration.html
+- CI Integration: https://arjunrawal1.github.io/swift-doctor/ci.html
+- Open-Source Corpus Scores: https://arjunrawal1.github.io/swift-doctor/corpus.html
+- Config JSON Schema: https://arjunrawal1.github.io/swift-doctor/schemas/doctor.config.schema.json
+- Report JSON Schema: https://arjunrawal1.github.io/swift-doctor/schemas/report.schema.json
+
+## Rules (54)
+
+### Build (weight 20%)
+- `build/always-run-script` [error, whole-scheme, high]: Run Script build phase runs on every incremental build. Fix: Declare input and output paths (or .xcfilelist files) and keep 'Based on dependency analysis' enabled on Run Script phases.
+- `build/debug-settings` [error, whole-scheme, high]: Slow Debug build settings. Fix: Keep Debug builds incremental, unoptimized (`-Onone`), active-architecture-only (`ONLY_ACTIVE_ARCH = YES`), and free of dSYM/static-analyzer overhead.
+- `build/dependency-chain` [warn, whole-scheme, high]: Deep or heavy first-party dependency chain. Fix: Break unnecessary transitive links along the critical first-party chain using interface modules so Swift targets compile in parallel.
+- `build/duplicate-compilation` [warn, whole-scheme, high]: Source files compiled by multiple targets. Fix: Move shared source files into a single shared framework or local Swift package target so each file compiles once.
+- `build/fixed-overhead` [error, whole-scheme, medium]: Serial fixed build overhead before compilation starts. Fix: Pass -disableAutomaticPackageResolution (or -onlyUsePackageVersionsFromResolvedFile) behind a Package.resolved checksum and cache SourcePackages across CI runs.
+- `build/generated-code` [warn, whole-scheme, high]: Large generated Swift code compiled inline. Fix: Isolate large generated Swift files (GraphQL, Protobuf, OpenAPI, SwiftGen) into dedicated modules or prune unused generated operations.
+- `build/macro-toolchain` [warn, whole-scheme, medium]: swift-syntax compiled from source for Swift macros. Fix: Switch macro dependencies to prebuilt swift-syntax binaries (SwiftPM `--enable-experimental-prebuilts` on Swift 6.1+ or swift-syntax-xcframeworks).
+- `build/oversized-module` [warn, whole-scheme, high]: Oversized first-party Swift module. Fix: Split oversized first-party modules along feature or interface/implementation boundaries so edits recompile fewer files and modules compile in parallel.
+- `build/rebuild-fanout` [warn, whole-scheme, medium]: High incremental rebuild fanout module. Fix: Split stable protocols/models into a small Interface module so frequent implementation edits do not trigger downstream target rebuilds.
+- `build/slow-type-check` [error, whole-scheme, high]: Slow Swift type-checking functions or expressions. Fix: Break complex expressions into typed local variables, annotate closure parameter/return types, or split deeply nested SwiftUI view builders into subviews.
+- `build/third-party-source` [error, whole-scheme, high]: Third-party packages compiled from source. Fix: Switch heavy third-party packages with official XCFramework releases to prebuilt binaries so cold builds skip recompiling them.
+
+### Performance (weight 20%)
+- `performance/anyview-type-erasure` [warn, file-level, medium]: AnyView type erasure in SwiftUI view hierarchy. Fix: Replace AnyView with @ViewBuilder, Group, or generic view types.
+- `performance/await-in-loop` [warn, file-level, medium]: Sequential await inside for loop. Fix: Fan out independent async calls concurrently with withTaskGroup or withThrowingTaskGroup.
+- `performance/excessive-dynamic-frameworks` [warn, whole-scheme, medium]: App embeds excessive app-only dynamic frameworks. Fix: Link app-only frameworks statically and reserve dynamic frameworks for code shared with app extensions.
+- `performance/expensive-alloc-in-body` [warn, file-level, high]: Expensive formatter or codec allocated in render path. Fix: Hoist formatters, codecs, and regular expressions to static properties or use FormatStyle (.formatted).
+- `performance/foreach-nonconstant-views` [warn, file-level, high]: Non-constant view count directly inside lazy ForEach. Fix: Wrap conditional content in a single view or pre-filter the collection before passing it to ForEach.
+- `performance/geometry-reader-overuse` [warn, file-level, medium]: GeometryReader wrapping large subtree or scroll cell. Fix: Prefer the Layout protocol, containerRelativeFrame, or .onGeometryChange over GeometryReader.
+- `performance/inefficient-collection-chain` [warn, file-level, high]: Inefficient chained collection operation allocates intermediate arrays. Fix: Use direct stdlib methods (min/max, first(where:), count(where:), contains(where:), flatMap) to avoid unnecessary allocations and O(n log n) sorts.
+- `performance/legacy-image-context` [warn, file-level, high]: Legacy UIGraphicsBeginImageContext wastes image memory. Fix: Migrate from UIGraphicsBeginImageContext to UIGraphicsImageRenderer.
+- `performance/main-thread-sync-io` [error, file-level, high]: Synchronous Data/String(contentsOf:) called on main actor/UI path. Fix: Use URLSession.shared.data(from:) or move file reads off the main actor.
+- `performance/release-size-settings` [warn, whole-scheme, high]: Suboptimal Release size/stripping build settings or ObjC +load. Fix: Enable DEAD_CODE_STRIPPING, STRIP_INSTALLED_PRODUCT, wholemodule compilation, and -O/-Osize in Release, and avoid Objective-C +load methods.
+- `performance/scrollview-eager-list` [warn, file-level, high]: ScrollView wraps eager VStack/HStack with ForEach. Fix: Replace VStack/HStack inside ScrollView with LazyVStack, LazyHStack, or List.
+- `performance/unthinned-loose-assets` [warn, whole-scheme, high]: Large loose PNG/JPEG assets outside Asset Catalogs. Fix: Move large loose PNG/JPEG images into an .xcassets Asset Catalog so App Thinning can slice them per device.
+
+### Correctness (weight 20%)
+- `correctness/actor-reentrancy-stale-check` [warn, file-level, medium]: Actor state checked before await and mutated after suspension. Fix: Re-validate actor state after `await` or store in-flight `Task` handles to coalesce concurrent callers.
+- `correctness/blocking-cooperative-thread` [error, file-level, high]: Blocking synchronization call inside Swift concurrency async context. Fix: Replace semaphore wait, Thread.sleep, or DispatchQueue.sync inside async contexts with Task.sleep(for:) or withCheckedContinuation.
+- `correctness/force-unwrap-production` [warn, file-level, high]: Force unwrap (!), try!, or as! in production code. Fix: Replace force unwraps (`!`), `try!`, and `as!` with `guard let`, `if let`, or typed error propagation.
+- `correctness/foreach-unstable-id` [error, file-level, high]: ForEach uses unstable identity (offset, indices, or UUID()). Fix: Conform elements to Identifiable with a stable identifier instead of keying ForEach by offset, index, or UUID().
+- `correctness/observed-object-inline-init` [error, file-level, high]: @ObservedObject initialized inline inside View. Fix: Change @ObservedObject to @StateObject (or @State with @Observable) when the View owns the object's lifecycle.
+- `correctness/onappear-unmanaged-task` [warn, file-level, medium]: Unmanaged Task launched inside .onAppear. Fix: Replace `.onAppear { Task { ... } }` with `.task { ... }` so SwiftUI cancels the task automatically on disappear.
+- `correctness/state-mutation-in-body` [error, file-level, high]: SwiftUI state mutated synchronously inside View.body. Fix: Derive values cleanly in body or move state mutations into actions, .onChange, or .task.
+- `correctness/strong-self-escaping-cycle` [warn, file-level, medium]: Strong self capture inside stored escaping closure in class. Fix: Add `[weak self]` to long-lived escaping closures inside reference types to prevent ARC retain cycles.
+- `correctness/task-detached-without-reason` [warn, file-level, medium]: Task.detached strips actor isolation, priority, and task-locals. Fix: Prefer structured concurrency (async let, TaskGroup) or `Task { ... }` instead of `Task.detached`.
+- `correctness/unchecked-sendable-mutable-state` [error, file-level, high]: @unchecked Sendable type has unguarded mutable stored state. Fix: Convert the type to an actor, make stored properties immutable (let), or guard mutable state with Mutex/OSAllocatedUnfairLock/NSLock.
+- `correctness/unmanaged-observer-teardown` [error, file-level, high]: Discarded observer, Combine cancellable, or scheduled timer. Fix: Store and cancel/remove observer tokens, Combine cancellables (.store(in:)), and repeating Timers on teardown.
+
+### Architecture (weight 15%)
+- `architecture/deprecated-apple-api` [warn, file-level, high]: Deprecated Apple API used in active code. Fix: Migrate deprecated Apple APIs (NavigationView, PreviewProvider on iOS 17+, UIScreen.main, UIApplication.shared.keyWindow, UIWebView) to their modern replacements.
+- `architecture/exported-import` [warn, file-level, high]: @_exported import leaks transitive module dependency. Fix: Replace `@_exported import` with regular `import` statements in consuming files or expose narrow wrapper types.
+- `architecture/giant-view-or-function` [warn, file-level, medium]: Oversized SwiftUI View.body or high-complexity function. Fix: Extract subviews into dedicated View structs or split complex functions into focused helpers.
+- `architecture/global-mutable-state` [warn, file-level, medium]: Unisolated global or static mutable state. Fix: Inject dependencies explicitly or isolate shared mutable state inside an actor or @MainActor.
+- `architecture/orphaned-source-file` [warn, whole-scheme, high]: Swift file in active source directory is not compiled by any target. Fix: Delete stale unreferenced Swift files or add them to their intended target.
+- `architecture/unused-dependency` [warn, whole-scheme, high]: Declared target or package dependency is never imported. Fix: Remove unused package or target dependencies from Package.swift, project.yml, or .xcodeproj.
+
+### Security (weight 15%)
+- `security/ats-arbitrary-loads` [error, whole-scheme, high]: Insecure App Transport Security (ATS) configuration in Info.plist. Fix: Remove NSAllowsArbitraryLoads / unscoped NSAllowsArbitraryLoadsInWebContent and enforce TLS 1.2+ in Info.plist.
+- `security/hardcoded-secret` [error, file-level, high]: Hardcoded secret, API key, or private key in source or config. Fix: Rotate the exposed credential immediately and inject secrets at runtime or via secure build configuration.
+- `security/insecure-crypto` [error, file-level, high]: Broken cryptographic hash or cipher (MD5, SHA1, DES, 3DES, ECB). Fix: Use CryptoKit SHA256/SHA512 for hashing and AES.GCM or ChaChaPoly for authenticated encryption.
+- `security/missing-privacy-manifest` [warn, whole-scheme, high]: Required Reason API used without PrivacyInfo.xcprivacy declaration. Fix: Declare matching NSPrivacyAccessedAPITypes reason codes in PrivacyInfo.xcprivacy (Apple TN3183).
+- `security/sensitive-data-in-userdefaults` [error, file-level, high]: Sensitive credential or token stored in UserDefaults / @AppStorage. Fix: Store tokens, passwords, secrets, and credentials in the Keychain instead of UserDefaults or @AppStorage.
+- `security/sql-string-interpolation` [error, file-level, high]: String interpolation passed into raw SQL execution API. Fix: Use parameterized SQL bindings (`?` with arguments) or GRDB `SQL` literal interpolation instead of Swift string interpolation.
+- `security/unsafe-webview-or-tls` [warn, file-level, medium]: Unsafe WKWebView bridge/inspection or unvalidated TLS trust bypass. Fix: Validate WKScriptMessage frame/origin, guard isInspectable with #if DEBUG, block javascript: URLs, and never blindly accept untrusted TLS certificates.
+- `security/weak-keychain-accessibility` [error, file-level, high]: Deprecated kSecAttrAccessibleAlways Keychain accessibility. Fix: Use kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly or kSecAttrAccessibleWhenUnlockedThisDeviceOnly.
+
+### Accessibility (weight 10%)
+- `accessibility/fixed-font-size` [warn, file-level, medium]: Fixed font size breaks Dynamic Type scaling. Fix: Use semantic text styles (`.body`, `.headline`), `Font.custom(..., size:, relativeTo:)`, or `@ScaledMetric` instead of fixed point sizes.
+- `accessibility/hidden-interactive-control` [error, file-level, high]: .accessibilityHidden(true) hides interactive control from assistive tech. Fix: Remove `.accessibilityHidden(true)` from interactive controls and hide only decorative subviews.
+- `accessibility/icon-button-missing-label` [error, file-level, high]: Icon-only Button missing accessibilityLabel. Fix: Use `Label("Title", systemImage: ...)` or attach `.accessibilityLabel(...)` to icon-only Buttons.
+- `accessibility/image-missing-accessibility` [warn, file-level, medium]: Image missing accessibilityLabel or decorative marking. Fix: Add `.accessibilityLabel(...)` for meaningful images or `.accessibilityHidden(true)` / `Image(decorative:)` for decorative images.
+- `accessibility/tap-gesture-instead-of-button` [warn, file-level, high]: .onTapGesture used on non-interactive view instead of Button. Fix: Wrap tappable Text, Image, or Stack views in a Button (or attach `.accessibilityAddTraits(.isButton)`).
+- `accessibility/unreduced-repeating-motion` [warn, file-level, medium]: Repeating animation ignores accessibilityReduceMotion. Fix: Read `@Environment(\.accessibilityReduceMotion)` and disable or simplify `.repeatForever(...)` animations when Reduce Motion is enabled.

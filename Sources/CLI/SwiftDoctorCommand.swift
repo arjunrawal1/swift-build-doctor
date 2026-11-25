@@ -17,7 +17,9 @@ struct SwiftDoctorCommand: ParsableCommand {
           swift-doctor ./MyApp --scheme App --build-log ci-build.log
           swift-doctor measure ./MyApp --scheme App --print
           swift-doctor rules list --category Build
-          swift-doctor why build/third-party-source::lottie-ios
+          swift-doctor why Sources/App/FeedView.swift:42
+          swift-doctor install --yes
+          swift-doctor ci install
         """,
         version: SwiftDoctor.version,
         subcommands: [
@@ -25,6 +27,9 @@ struct SwiftDoctorCommand: ParsableCommand {
             MeasureCommand.self,
             RulesCommand.self,
             WhyCommand.self,
+            InstallCommand.self,
+            SetupCommand.self,
+            CICommand.self,
             ModelCommand.self,
             VersionCommand.self,
         ],

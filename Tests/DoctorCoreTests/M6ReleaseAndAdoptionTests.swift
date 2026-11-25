@@ -1,0 +1,194 @@
+import Foundation
+import Testing
+import TestSupport
+@testable import DoctorCore
+
+@Suite struct M6ReleaseAndAdoptionTests {
+    private func makeTempDir(_ tag: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-doctor-m6-\(tag)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    // MARK: - 1. install / setup
+
+    @Test func installManagerWritesSelfContainedSkillsHooksAndCIInTempDir() throws {
+        let dir = try makeTempDir("install")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // Initialize a git directory so --staged-hook can install .git/hooks/pre-commit.
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent(".git/hooks"), withIntermediateDirectories: true)
+
+        // Dry run creates nothing on disk.
+        let dry = try InstallManager.run(InstallManager.Options(
+            directory: dir.path,
+            dryRun: true,
+            agentHooks: true,
+            preCommitHook: true,
+            installCI: true
+        ))
+        #expect(dry.dryRun == true)
+        #expect(dry.actions.count == 6)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(".cursor/skills/swift-doctor/SKILL.md").path))
+
+        // Real run writes all artifacts cleanly and idempotently.
+        let result = try InstallManager.run(InstallManager.Options(
+            directory: dir.path,
+            dryRun: false,
+            agentHooks: true,
+            preCommitHook: true,
+            installCI: true
+        ))
+        #expect(result.actions.count == 6)
+
+        let cursorSkill = try String(contentsOf: dir.appendingPathComponent(".cursor/skills/swift-doctor/SKILL.md"), encoding: .utf8)
+        let claudeSkill = try String(contentsOf: dir.appendingPathComponent(".claude/skills/swift-doctor/SKILL.md"), encoding: .utf8)
+        #expect(cursorSkill == claudeSkill)
+        #expect(cursorSkill.contains("swift-doctor --json"))
+        #expect(cursorSkill.contains("swift-doctor why"))
+
+        let preCommit = try String(contentsOf: dir.appendingPathComponent(".git/hooks/pre-commit"), encoding: .utf8)
+        #expect(preCommit.contains("swift-doctor --staged"))
+
+        let workflow = try String(contentsOf: dir.appendingPathComponent(".github/workflows/swift-doctor.yml"), encoding: .utf8)
+        #expect(workflow.contains("arjunrawal1/swift-doctor@v1"))
+        #expect(workflow.contains("blocking: none"))
+
+        // Second run is idempotent on pre-commit hook (no duplicate marker blocks).
+        let second = try InstallManager.run(InstallManager.Options(directory: dir.path, preCommitHook: true))
+        #expect(second.actions.contains { $0.kind == "git-hook:pre-commit" && $0.status == "unchanged" })
+    }
+
+    // MARK: - 2. ci install | config | upgrade
+
+    @Test func ciWorkflowManagerInstallConfigAndUpgradeWorkEndToEnd() throws {
+        let dir = try makeTempDir("ci")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let installed = try CIWorkflowManager.install(in: dir.path)
+        #expect(installed.action == "created")
+        #expect(installed.config.blocking == .none)
+        #expect(installed.config.scope == "lines")
+        #expect(installed.config.comment == true)
+        #expect(installed.config.reviewComments == true)
+        #expect(installed.config.commitStatus == true)
+
+        let configured = try CIWorkflowManager.updateConfig(
+            in: dir.path,
+            blocking: .error,
+            scope: "files",
+            comment: true,
+            reviewComments: false,
+            commitStatus: true
+        )
+        #expect(configured.action == "updated")
+        #expect(configured.config.blocking == .error)
+        #expect(configured.config.scope == "files")
+        #expect(configured.config.reviewComments == false)
+
+        let upgraded = try CIWorkflowManager.upgrade(in: dir.path, toVersion: "v2")
+        #expect(upgraded.config.actionVersion == "v2")
+        #expect(upgraded.config.blocking == .error) // preserves existing config!
+        #expect(upgraded.content.contains("arjunrawal1/swift-doctor@v2"))
+    }
+
+    // MARK: - 3. Static docs generator (all 54 rule pages + llms.txt + schemas)
+
+    @Test func docsGeneratorEmitsAllFiftyFourRulePagesSchemasAndLLMsTxt() throws {
+        let dir = try makeTempDir("docs")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let packageRoot = Fixtures.root.deletingLastPathComponent()
+        let schemasDir = packageRoot.appendingPathComponent("Schemas").path
+        let out = try DocsGenerator.generate(into: dir.path, registry: .default, schemasDirectory: schemasDir)
+
+        #expect(out.rulePageCount == 54)
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("index.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("quick-start.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("cli.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("configuration.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("ci.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("corpus.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("rules/index.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("schemas/doctor.config.schema.json").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("schemas/report.schema.json").path))
+
+        let llmsTxt = try String(contentsOf: dir.appendingPathComponent("llms.txt"), encoding: .utf8)
+        for rule in RuleRegistry.default.rules {
+            let pagePath = dir.appendingPathComponent("rules/\(rule.metadata.id).html").path
+            #expect(FileManager.default.fileExists(atPath: pagePath), "Missing rule doc page for \(rule.metadata.id)")
+            #expect(llmsTxt.contains(rule.metadata.id), "llms.txt missing \(rule.metadata.id)")
+        }
+
+        let corpusHTML = try String(contentsOf: dir.appendingPathComponent("corpus.html"), encoding: .utf8)
+        #expect(corpusHTML.contains("apple/swift-argument-parser"))
+        #expect(corpusHTML.contains("Alamofire/Alamofire"))
+        #expect(corpusHTML.contains("kickstarter/ios-oss"))
+        #expect(corpusHTML.contains("wikimedia/wikipedia-ios"))
+        #expect(corpusHTML.contains("Dimillian/IceCubesApp"))
+    }
+
+    // MARK: - 4. CLI install / setup / ci & Homebrew formula renderer
+
+    @Test func cliInstallSetupCiAndHomebrewRendererWorkEndToEnd() throws {
+        let binary = try #require(Self.findBinary())
+        let dir = try makeTempDir("m6-cli")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let setupRes = try Subprocess.run(binary, ["setup", "--yes", "--cwd", dir.path, "--json", "--no-color"], timeout: 30)
+        #expect(setupRes.exitCode == 0)
+        let setupOut = String(decoding: setupRes.standardOutput, as: UTF8.self)
+        #expect(setupOut.contains(#""ok": true"#))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent(".cursor/skills/swift-doctor/SKILL.md").path))
+
+        let ciInstall = try Subprocess.run(binary, ["ci", "install", "--cwd", dir.path, "--no-color"], timeout: 30)
+        #expect(ciInstall.exitCode == 0)
+        let ciConfig = try Subprocess.run(binary, ["ci", "config", "--blocking", "error", "--scope", "files", "--cwd", dir.path, "--no-color"], timeout: 30)
+        #expect(ciConfig.exitCode == 0)
+        let ciUpgrade = try Subprocess.run(binary, ["ci", "upgrade", "--target-version", "v1", "--cwd", dir.path, "--no-color"], timeout: 30)
+        #expect(ciUpgrade.exitCode == 0)
+
+        let wf = try String(contentsOf: dir.appendingPathComponent(".github/workflows/swift-doctor.yml"), encoding: .utf8)
+        #expect(wf.contains("blocking: error"))
+        #expect(wf.contains("scope: files"))
+
+        // Homebrew formula renderer script
+        let packageRoot = Fixtures.root.deletingLastPathComponent()
+        let renderer = packageRoot.appendingPathComponent("Scripts/render-homebrew-formula.sh").path
+        let outFormula = dir.appendingPathComponent("swift-doctor.rb").path
+        let renderRes = try Subprocess.run(
+            "/bin/bash",
+            [
+                renderer,
+                "--version", "0.2.0",
+                "--macos-sha256", String(repeating: "a", count: 64),
+                "--linux-x64-sha256", String(repeating: "b", count: 64),
+                "--linux-arm64-sha256", String(repeating: "c", count: 64),
+                "--out", outFormula,
+            ],
+            timeout: 30
+        )
+        #expect(renderRes.exitCode == 0)
+        let renderedRuby = try String(contentsOfFile: outFormula, encoding: .utf8)
+        #expect(renderedRuby.contains(#"version "0.2.0""#))
+        #expect(renderedRuby.contains("swift-doctor-macos-universal.tar.gz"))
+        #expect(renderedRuby.contains("swift-doctor-linux-x86_64.tar.gz"))
+        #expect(renderedRuby.contains("swift-doctor-linux-aarch64.tar.gz"))
+        #expect(renderedRuby.contains("rules list --no-color"))
+    }
+
+    private static func findBinary() -> String? {
+        let testBinDir = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+        let packageRoot = Fixtures.root.deletingLastPathComponent()
+        let candidates = [
+            testBinDir.appendingPathComponent("swift-doctor").path,
+            packageRoot.appendingPathComponent(".build/debug/swift-doctor").path,
+            packageRoot.appendingPathComponent(".build/arm64-apple-macosx/debug/swift-doctor").path,
+            packageRoot.appendingPathComponent(".build/x86_64-apple-macosx/debug/swift-doctor").path,
+            packageRoot.appendingPathComponent(".build/x86_64-unknown-linux-gnu/debug/swift-doctor").path,
+            packageRoot.appendingPathComponent(".build/aarch64-unknown-linux-gnu/debug/swift-doctor").path,
+        ]
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+}

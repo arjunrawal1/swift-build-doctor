@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>correctness/foreach-unstable-id — swift-doctor</title>
+  <link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../../index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="../../index.html">Overview</a>
+          <a href="../../quick-start.html">Quick Start</a>
+          <a href="../../rules/index.html" class="active">Rules (54)</a>
+          <a href="../../cli.html">CLI</a>
+          <a href="../../configuration.html">Config</a>
+          <a href="../../ci.html">CI Action</a>
+          <a href="../../corpus.html">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <p class="breadcrumb"><a href="../index.html">Rules</a> / Correctness / <code>foreach-unstable-id</code></p>
+<h1><code>correctness/foreach-unstable-id</code></h1>
+<p class="lead">ForEach uses unstable identity (offset, indices, or UUID())</p>
+<table>
+  <tbody>
+    <tr><th>Pillar</th><td>Correctness</td></tr>
+    <tr><th>Default Severity</th><td><span class="sev sev-error">error</span></td></tr>
+    <tr><th>Confidence</th><td>high</td></tr>
+    <tr><th>Scope</th><td><code>file-level</code></td></tr>
+    <tr><th>Scored</th><td>Yes</td></tr>
+    <tr><th>Required Inputs</th><td><code>source-ast</code></td></tr>
+    <tr><th>Tags</th><td><code>swiftui</code></td></tr>
+    <tr><th>Fix Kinds</th><td><code>use-stable-id</code></td></tr>
+    <tr><th>Since</th><td>0.1.0</td></tr>
+  </tbody>
+</table>
+<h2>Why It Matters</h2>
+<p>Keying ForEach by `.offset`, `.indices`, or a freshly generated `UUID()` corrupts row state, breaks animations, and can crash on insertions or deletions.</p>
+<h2>How To Fix</h2>
+<p>Conform elements to Identifiable with a stable identifier instead of keying ForEach by offset, index, or UUID().</p>
+<h2>Configure</h2>
+<pre><code># Disable or change severity in doctor.config.json
+swift-doctor rules set correctness/foreach-unstable-id off
+swift-doctor rules set correctness/foreach-unstable-id warn
+swift-doctor rules set correctness/foreach-unstable-id error</code></pre>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="../../llms.txt">llms.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

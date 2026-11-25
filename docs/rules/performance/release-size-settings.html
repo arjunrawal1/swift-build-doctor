@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>performance/release-size-settings — swift-doctor</title>
+  <link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../../index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="../../index.html">Overview</a>
+          <a href="../../quick-start.html">Quick Start</a>
+          <a href="../../rules/index.html" class="active">Rules (54)</a>
+          <a href="../../cli.html">CLI</a>
+          <a href="../../configuration.html">Config</a>
+          <a href="../../ci.html">CI Action</a>
+          <a href="../../corpus.html">Corpus</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <p class="breadcrumb"><a href="../index.html">Rules</a> / Performance / <code>release-size-settings</code></p>
+<h1><code>performance/release-size-settings</code></h1>
+<p class="lead">Suboptimal Release size/stripping build settings or ObjC +load</p>
+<table>
+  <tbody>
+    <tr><th>Pillar</th><td>Performance</td></tr>
+    <tr><th>Default Severity</th><td><span class="sev sev-warn">warn</span></td></tr>
+    <tr><th>Confidence</th><td>high</td></tr>
+    <tr><th>Scope</th><td><code>whole-scheme</code></td></tr>
+    <tr><th>Scored</th><td>Yes</td></tr>
+    <tr><th>Required Inputs</th><td><code>project-model</code>, <code>source-ast</code></td></tr>
+    <tr><th>Tags</th><td><code>binary-size</code>, <code>launch</code></td></tr>
+    <tr><th>Fix Kinds</th><td><code>set-build-setting</code>, <code>remove-objc-load</code></td></tr>
+    <tr><th>Since</th><td>0.1.0</td></tr>
+  </tbody>
+</table>
+<h2>Why It Matters</h2>
+<p>Disabling Release stripping or optimization inflates app binary size and launch paging. Objective-C +load methods execute synchronously before main() on every launch.</p>
+<h2>How To Fix</h2>
+<p>Enable DEAD_CODE_STRIPPING, STRIP_INSTALLED_PRODUCT, wholemodule compilation, and -O/-Osize in Release, and avoid Objective-C +load methods.</p>
+<h2>Configure</h2>
+<pre><code># Disable or change severity in doctor.config.json
+swift-doctor rules set performance/release-size-settings off
+swift-doctor rules set performance/release-size-settings warn
+swift-doctor rules set performance/release-size-settings error</code></pre>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="../../llms.txt">llms.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>
