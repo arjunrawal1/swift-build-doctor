@@ -180,7 +180,12 @@ public enum TerminalReport {
                     metaParts.append("-\(String(format: "%.1f", impact.headlinePoints)) headline pts")
                     var saveParts = [String]()
                     if let c = impact.coldSeconds, c > 0 {
-                        saveParts.append("\(String(format: "%.1f", c)) s cold")
+                        let isUpTo = (f.cost?.cold?.wallSeconds?.low ?? 1.0) == 0.0
+                        if isUpTo {
+                            saveParts.append("up to \(String(format: "%.1f", c)) s cold")
+                        } else {
+                            saveParts.append("\(String(format: "%.1f", c)) s cold")
+                        }
                     }
                     if let inc = impact.incrementalSeconds, inc > 0 {
                         saveParts.append("\(String(format: "%.1f", inc)) s incremental")

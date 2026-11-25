@@ -13,6 +13,21 @@ target=${1:?usage: Scripts/build-release.sh linux-x86_64 | linux-aarch64 | macos
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
+version_backup=""
+cleanup_version() {
+  if [ -n "$version_backup" ] && [ -f "$version_backup" ]; then
+    cp "$version_backup" "$root/Sources/DoctorCore/Version.swift"
+    rm -f "$version_backup"
+  fi
+}
+trap cleanup_version EXIT
+
+if [ -n "${SWIFT_DOCTOR_VERSION:-}" ]; then
+  version_backup=$(mktemp)
+  cp "$root/Sources/DoctorCore/Version.swift" "$version_backup"
+  "$root/Scripts/set-version.sh" "$SWIFT_DOCTOR_VERSION"
+fi
+
 case "$target" in
   linux-x86_64) flags=(--swift-sdk x86_64-swift-linux-musl) ;;
   linux-aarch64) flags=(--swift-sdk aarch64-swift-linux-musl) ;;

@@ -11,11 +11,15 @@ struct MeasureCommand: ParsableCommand {
         captures timestamped logs, and runs the full swift-doctor analysis in `measured` mode.
         Requires macOS with Xcode; on Linux, pass a captured CI log via `swift-doctor --build-log <path>`.
 
+        Note: passing bare `--destination 'generic/platform=iOS Simulator'` compiles both `arm64`
+        and `x86_64` simulator slices. Pass `--xcodebuild-arg ONLY_ACTIVE_ARCH=YES` (or target a
+        single-architecture simulator destination) to measure single-architecture local builds.
+
         Examples:
-          swift-doctor measure --scheme App
-          swift-doctor measure ./MyApp --scheme App --print
+          swift-doctor measure --scheme App --xcodebuild-arg ONLY_ACTIVE_ARCH=YES
+          swift-doctor measure ./MyApp --scheme App --destination 'platform=iOS Simulator,name=iPhone 16' --xcodebuild-arg CODE_SIGNING_ALLOWED=NO
+          swift-doctor measure ./MyApp --scheme App --cloned-source-packages-dir .spm --print
           swift-doctor measure ./MyApp --scheme App --no-incremental --json
-          swift-doctor measure ./MyApp --scheme App --destination 'generic/platform=iOS Simulator'
         """
     )
 
@@ -39,6 +43,12 @@ struct MeasureCommand: ParsableCommand {
 
     @Option(name: .long, help: ArgumentHelp("DerivedData directory for the measured build (defaults to a fresh temporary directory).", valueName: "dir"))
     var derivedData: String?
+
+    @Option(name: .long, help: ArgumentHelp("Directory for cloned SwiftPM source packages (forwarded as -clonedSourcePackagesDirPath).", valueName: "dir"))
+    var clonedSourcePackagesDir: String?
+
+    @Option(name: .long, help: ArgumentHelp("Additional raw argument forwarded to xcodebuild (repeatable, e.g. --xcodebuild-arg ONLY_ACTIVE_ARCH=YES --xcodebuild-arg CODE_SIGNING_ALLOWED=NO).", valueName: "arg"))
+    var xcodebuildArg: [String] = []
 
     @Option(name: .long, help: ArgumentHelp("Type-check warning threshold in milliseconds (default: 300 or config).", valueName: "ms"))
     var thresholdMs: Int?
@@ -123,6 +133,8 @@ struct MeasureCommand: ParsableCommand {
                 summary: summary,
                 derivedDataPath: tempDerived,
                 destination: destination,
+                clonedSourcePackagesDir: clonedSourcePackagesDir.map { Paths.absolute($0) },
+                extraXcodebuildArguments: xcodebuildArg,
                 thresholdMs: effectiveThreshold,
                 runIncremental: !noIncremental,
                 gitHistory: gitHistory
@@ -165,37 +177,22 @@ struct MeasureCommand: ParsableCommand {
                 }
             }
 
-            var stderrStream = StandardError()
-            if !emitJSON && !score {
-                print("Running clean xcodebuild for scheme \"\(plan.scheme)\" (\(plan.configuration))...", to: &stderrStream)
-            }
-            let coldOutput = try runTimestampedXcodebuild(
-                executable: xcodebuild,
-                arguments: plan.cleanBuildArguments,
-                workingDirectory: model.root
+            let (coldLog, incrementalLog) = try MeasurePlan.execute(
+                plan: plan,
+                onStage: { message in
+                    if !emitJSON && !score {
+                        var stderrStream = StandardError()
+                        print(message, to: &stderrStream)
+                    }
+                },
+                runBuild: { args in
+                    try runTimestampedXcodebuild(
+                        executable: xcodebuild,
+                        arguments: args,
+                        workingDirectory: model.root
+                    )
+                }
             )
-            let coldLog = XcodeBuildLogParser.parse(text: coldOutput, sourcePath: "measure:clean")
-
-            var incrementalLog: XcodeBuildLog?
-            if plan.runIncremental, let editPath = plan.editFileAbsolutePath {
-                if !emitJSON && !score {
-                    print("Running incremental xcodebuild after touching \(plan.editFileRelativePath ?? editPath)...", to: &stderrStream)
-                }
-                let originalData = try Data(contentsOf: URL(fileURLWithPath: editPath))
-                defer {
-                    try? originalData.write(to: URL(fileURLWithPath: editPath), options: .atomic)
-                }
-                var touched = originalData
-                touched.append(Data("\n// swift-doctor-measure-touch\n".utf8))
-                try touched.write(to: URL(fileURLWithPath: editPath), options: .atomic)
-
-                let incOutput = try runTimestampedXcodebuild(
-                    executable: xcodebuild,
-                    arguments: plan.incrementalBuildArguments,
-                    workingDirectory: model.root
-                )
-                incrementalLog = XcodeBuildLogParser.parse(text: incOutput, sourcePath: "measure:incremental")
-            }
 
             let calibration = coldLog.calibration(incrementalLog: incrementalLog)
             let engine = AnalysisEngine(registry: .default)
@@ -256,6 +253,8 @@ struct MeasureCommand: ParsableCommand {
             }
         } catch let exit as ExitCode {
             throw exit
+        } catch let error as MeasureExecutionError {
+            try emitFailure(code: "measure_build_failed", message: error.localizedDescription, directory: targetPath, startTime: startTime, emitJSON: emitJSON, compact: jsonCompact, exitCode: 2)
         } catch let error as DoctorError {
             try emitFailure(code: "doctor_error", message: error.message, directory: targetPath, startTime: startTime, emitJSON: emitJSON, compact: jsonCompact)
         } catch let error as ConfigError {
@@ -285,7 +284,7 @@ struct MeasureCommand: ParsableCommand {
         executable: String,
         arguments: [String],
         workingDirectory: String
-    ) throws -> String {
+    ) throws -> MeasureBuildInvocationResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -349,7 +348,10 @@ struct MeasureCommand: ParsableCommand {
         if !remaining.isEmpty {
             collector.append(remaining)
         }
-        return collector.finish()
+        return MeasureBuildInvocationResult(
+            exitCode: process.terminationStatus,
+            timestampedOutput: collector.finish()
+        )
     }
 
     private func resolveColor(override: Bool?) -> Bool {
@@ -367,7 +369,8 @@ struct MeasureCommand: ParsableCommand {
         directory: String,
         startTime: Date,
         emitJSON: Bool,
-        compact: Bool
+        compact: Bool,
+        exitCode: Int32 = 1
     ) throws -> Never {
         let elapsed = max(Int(Date().timeIntervalSince(startTime) * 1000.0), 0)
         if emitJSON {
@@ -385,6 +388,6 @@ struct MeasureCommand: ParsableCommand {
             var stderr = StandardError()
             print("error: \(message)", to: &stderr)
         }
-        throw ExitCode(1)
+        throw ExitCode(exitCode)
     }
 }

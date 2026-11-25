@@ -190,7 +190,6 @@ public struct BuildModel: Sendable {
 
     /// A path relative to the repository when the file is inside it, otherwise unchanged.
     public func displayPath(_ path: String) -> String {
-        let prefix = root.hasSuffix("/") ? root : root + "/"
-        return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path
+        Paths.relativePath(path, to: root)
     }
 }

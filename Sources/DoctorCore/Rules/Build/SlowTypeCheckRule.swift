@@ -1,4 +1,6 @@
 import Foundation
+import SwiftParser
+import SwiftSyntax
 
 /// Flags Swift functions and expressions whose type-checking exceeded the configured threshold
 /// (default 300 ms) in a build log captured with `-warn-long-function-bodies` or
@@ -36,14 +38,8 @@ public struct SlowTypeCheckRule: Rule {
             return RuleOutput(findings: [])
         }
 
-        // Group warnings by repository-relative file path.
-        var byFile = [String: [TypeCheckWarning]]()
-        for warning in slowWarnings {
-            let rel = relativePath(warning.filePath, root: context.model.root)
-            byFile[rel, default: []].append(warning)
-        }
-
-        let sortedFiles = byFile.map { (file: $0.key, warnings: $0.value.sorted { lhs, rhs in
+        let grouped = Self.deduplicateAndCollapse(warnings: slowWarnings, root: context.model.root)
+        let sortedFiles = grouped.map { (file: $0.key, warnings: $0.value.sorted { lhs, rhs in
             if lhs.durationMs != rhs.durationMs { return lhs.durationMs > rhs.durationMs }
             if lhs.line != rhs.line { return lhs.line < rhs.line }
             return lhs.column < rhs.column
@@ -148,11 +144,144 @@ public struct SlowTypeCheckRule: Rule {
         return RuleOutput(findings: findings)
     }
 
-    private func relativePath(_ path: String, root: String) -> String {
-        let prefix = root.hasSuffix("/") ? root : root + "/"
-        if path.hasPrefix(prefix) {
-            return String(path.dropFirst(prefix.count))
+    private struct DedupeKey: Hashable {
+        let canonicalFile: String
+        let line: Int
+        let column: Int
+        let kind: TypeCheckWarning.Kind
+    }
+
+    /// Canonicalizes warning paths, deduplicates across architectures/targets by
+    /// `(canonicalPath, line, column, kind)` keeping the max duration, and drops nested
+    /// expression warnings already included inside an enclosing function-body warning.
+    public static func deduplicateAndCollapse(
+        warnings: [TypeCheckWarning],
+        root: String
+    ) -> [String: [TypeCheckWarning]] {
+        // 1. Canonicalize path and deduplicate by (canonicalRelPath, line, column, kind), keeping max duration.
+        var bestByKey = [DedupeKey: (rawPath: String, warning: TypeCheckWarning)]()
+        for warning in warnings {
+            let rel = Paths.relativePath(warning.filePath, to: root)
+            let key = DedupeKey(
+                canonicalFile: rel,
+                line: warning.line,
+                column: warning.column,
+                kind: warning.kind
+            )
+            if let existing = bestByKey[key] {
+                if warning.durationMs > existing.warning.durationMs
+                    || (warning.durationMs == existing.warning.durationMs && warning.subject < existing.warning.subject)
+                {
+                    bestByKey[key] = (warning.filePath, warning)
+                }
+            } else {
+                bestByKey[key] = (warning.filePath, warning)
+            }
         }
-        return path
+
+        // Group deduplicated warnings by canonical relative path.
+        var byFile = [String: (rawPath: String, warnings: [TypeCheckWarning])]()
+        for (key, value) in bestByKey {
+            var entry = byFile[key.canonicalFile] ?? (value.rawPath, [])
+            entry.warnings.append(value.warning)
+            byFile[key.canonicalFile] = entry
+        }
+
+        // 2. Remove nested `.expression` warnings already accounted for by an enclosing `.functionBody` warning.
+        var collapsed = [String: [TypeCheckWarning]]()
+        for (relPath, entry) in byFile {
+            let fnWarnings = entry.warnings.filter { $0.kind == .functionBody }
+            let exprWarnings = entry.warnings.filter { $0.kind == .expression }
+
+            guard !fnWarnings.isEmpty, !exprWarnings.isEmpty else {
+                collapsed[relPath] = entry.warnings
+                continue
+            }
+
+            let resolvedFile = resolveExistingFile(relPath: relPath, rawPath: entry.rawPath, root: root)
+            let keptExpressions: [TypeCheckWarning]
+            if let filePath = resolvedFile, let declRanges = parseBodyLineRanges(fileAt: filePath) {
+                // Exact AST scope containment: map each function-body warning to its tightest enclosing body range.
+                let fnSpans: [ClosedRange<Int>] = fnWarnings.map { fn in
+                    let containing = declRanges.filter { $0.contains(fn.line) }
+                    if let tightest = containing.min(by: { ($0.upperBound - $0.lowerBound) < ($1.upperBound - $1.lowerBound) }) {
+                        return tightest
+                    }
+                    return fn.line...fn.line
+                }
+                keptExpressions = exprWarnings.filter { expr in
+                    !fnSpans.contains { $0.contains(expr.line) }
+                }
+            } else {
+                // Fallback when source file is unavailable on disk: suppress expression warnings on the
+                // same line or immediately inside a reported slow function body (<= 30 lines below and <= fn duration).
+                keptExpressions = exprWarnings.filter { expr in
+                    !fnWarnings.contains { fn in
+                        expr.line >= fn.line && expr.line <= fn.line + 30 && expr.durationMs <= fn.durationMs
+                    }
+                }
+            }
+
+            collapsed[relPath] = fnWarnings + keptExpressions
+        }
+
+        return collapsed
+    }
+
+    private static func resolveExistingFile(relPath: String, rawPath: String, root: String) -> String? {
+        let joined = Paths.join(root, relPath)
+        if Paths.isFile(joined) { return joined }
+        if Paths.isFile(rawPath) { return rawPath }
+        return nil
+    }
+
+    /// Parses a Swift source file to return exact `(startLine...endLine)` spans of all
+    /// function, initializer, subscript, accessor, and computed-property bodies.
+    private static func parseBodyLineRanges(fileAt path: String) -> [ClosedRange<Int>]? {
+        guard let source = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        let tree = Parser.parse(source: source)
+        let converter = SourceLocationConverter(fileName: path, tree: tree)
+
+        final class BodyRangeCollector: SyntaxVisitor {
+            let converter: SourceLocationConverter
+            var ranges = [ClosedRange<Int>]()
+
+            init(converter: SourceLocationConverter) {
+                self.converter = converter
+                super.init(viewMode: .sourceAccurate)
+            }
+
+            override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+                if node.body != nil { record(node) }
+                return .visitChildren
+            }
+
+            override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
+                if node.body != nil { record(node) }
+                return .visitChildren
+            }
+
+            override func visit(_ node: SubscriptDeclSyntax) -> SyntaxVisitorContinueKind {
+                if node.accessorBlock != nil { record(node) }
+                return .visitChildren
+            }
+
+            override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
+                if node.bindings.contains(where: { $0.accessorBlock != nil }) {
+                    record(node)
+                }
+                return .visitChildren
+            }
+
+            private func record(_ node: some SyntaxProtocol) {
+                let start = converter.location(for: node.positionAfterSkippingLeadingTrivia).line
+                let end = converter.location(for: node.endPositionBeforeTrailingTrivia).line
+                ranges.append(start...max(start, end))
+            }
+        }
+
+        let collector = BodyRangeCollector(converter: converter)
+        collector.walk(tree)
+        return collector.ranges
     }
 }

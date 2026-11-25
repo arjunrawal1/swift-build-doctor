@@ -34,8 +34,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build universal executable
         run: |
-          Scripts/build-release.sh macos-universal
+          TAG="${{ inputs.tag || github.ref_name }}"
+          SWIFT_DOCTOR_VERSION="${TAG#v}" Scripts/build-release.sh macos-universal
           lipo -archs dist/swift-doctor-macos-universal | grep -q 'x86_64 arm64\|arm64 x86_64'
+          dist/swift-doctor-macos-universal --version | grep -Fx "${TAG#v}"
           mkdir -p release-assets/macos
           cp dist/swift-doctor-macos-universal release-assets/macos/swift-doctor
           tar -C release-assets/macos -czf release-assets/swift-doctor-macos-universal.tar.gz swift-doctor
@@ -58,8 +60,10 @@ jobs:
         run: swift sdk install "$STATIC_SDK_URL" --checksum "$STATIC_SDK_CHECKSUM"
       - name: Build x86_64 and aarch64 static executables
         run: |
-          Scripts/build-release.sh linux-x86_64
-          Scripts/build-release.sh linux-aarch64
+          TAG="${{ inputs.tag || github.ref_name }}"
+          SWIFT_DOCTOR_VERSION="${TAG#v}" Scripts/build-release.sh linux-x86_64
+          SWIFT_DOCTOR_VERSION="${TAG#v}" Scripts/build-release.sh linux-aarch64
+          env -i dist/swift-doctor-linux-x86_64 --version | grep -Fx "${TAG#v}"
           Scripts/smoke-test.sh dist/swift-doctor-linux-x86_64
           mkdir -p release-assets/x64 release-assets/arm64
           cp dist/swift-doctor-linux-x86_64 release-assets/x64/swift-doctor

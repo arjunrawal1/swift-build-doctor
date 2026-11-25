@@ -25,7 +25,14 @@ failures=0
 check() {
   local file=$expected/$1
   shift
-  if "$binary" "$@" | diff -u "$file" - ; then
+  if [[ "$file" == *.json ]]; then
+    if diff -u <(sed -E 's/"version": "[^"]+"/"version": "<version>"/' "$file") <("$binary" "$@" | sed -E 's/"version": "[^"]+"/"version": "<version>"/'); then
+      echo "ok    ${file#"$root"/}"
+    else
+      echo "FAIL  ${file#"$root"/}: $(basename "$binary") $*"
+      failures=$((failures + 1))
+    fi
+  elif "$binary" "$@" | diff -u "$file" - ; then
     echo "ok    ${file#"$root"/}"
   else
     echo "FAIL  ${file#"$root"/}: $(basename "$binary") $*"

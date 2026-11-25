@@ -23,6 +23,11 @@ public struct ThirdPartySourceRule: Rule {
         let totalLines = max(context.summary.totals.swiftLines, 1)
         let minShare = context.config.thresholds.thirdPartyMinShare
         let packagesByID = Dictionary(context.model.packages.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
+        let weightedSharesByPackage = BuildCostCalibration.normalizedPackageCompileShares(
+            model: context.model,
+            summary: context.summary,
+            importsByModule: context.sourceAnalysis?.importsByModule
+        )
 
         let thirdParty = context.summary.packages
             .filter { $0.origin == .remotePackage && $0.statistics.swiftLines > 0 }
@@ -35,9 +40,11 @@ public struct ThirdPartySourceRule: Rule {
 
         var findings = [Finding]()
         var smallNoBinary = [ScopeSummary.PackageEntry]()
+        let swiftInterfaceNote = "Note: XCFrameworks built with older Swift toolchains can add .swiftinterface compile overhead on newer Swift compilers; verify clean build times after switching."
 
         for pkg in thirdParty {
-            let share = Double(pkg.statistics.swiftLines) / Double(totalLines)
+            let rawLineShare = Double(pkg.statistics.swiftLines) / Double(totalLines)
+            let workShare = weightedSharesByPackage[pkg.identity] ?? rawLineShare
             let manifest = packagesByID[pkg.identity]
             let prebuilt = PrebuiltBinaryRegistry.lookup(
                 identity: pkg.identity,
@@ -47,12 +54,12 @@ public struct ThirdPartySourceRule: Rule {
             )
 
             if let prebuilt {
-                guard share >= minShare else { continue }
-                let percent = share * 100.0
+                guard rawLineShare >= minShare else { continue }
+                let percent = rawLineShare * 100.0
                 let (coldCost, coldTaskSeconds) = BuildCostCalibration.coldCost(
-                    share: share,
+                    share: workShare,
                     context: context,
-                    staticBasis: "swift-line-share",
+                    staticBasis: "compile-density-weighted Swift share",
                     note: "Replaced by prebuilt \(prebuilt.distributionName)"
                 )
                 let evidence: JSONValue = .object([
@@ -61,7 +68,8 @@ public struct ThirdPartySourceRule: Rule {
                     ("modules", .integer(pkg.modules)),
                     ("swiftFiles", .integer(pkg.statistics.swiftFiles)),
                     ("swiftLines", .integer(pkg.statistics.swiftLines)),
-                    ("share", .fraction(share)),
+                    ("share", .fraction(rawLineShare)),
+                    ("weightedWorkShare", .fraction(workShare)),
                     ("prebuiltDistribution", .string(prebuilt.distributionName)),
                     ("prebuiltURL", .string(prebuilt.distributionURL)),
                     ("registrySource", .string(prebuilt.source)),
@@ -77,26 +85,26 @@ public struct ThirdPartySourceRule: Rule {
                     target: pkg.identity,
                     title: "\(pkg.identity) compiles from source (\(Self.formatPercent(percent)) of Swift lines)",
                     message: "\(pkg.identity) contributes \(Self.formatLines(pkg.statistics.swiftLines)) Swift lines across \(pkg.modules) \(pkg.modules == 1 ? "module" : "modules") (\(Self.formatPercent(percent)) of compiled Swift), and publishes an official prebuilt binary (\(prebuilt.distributionName)).",
-                    help: prebuilt.summary,
+                    help: "\(prebuilt.summary) \(swiftInterfaceNote)",
                     confidence: .high,
                     evidence: evidence,
                     cost: FindingCost(cold: coldCost, incremental: IncrementalCost(note: "Minimal incremental cost once built; dominates clean builds and CI")),
                     scoringInput: FindingScoringInput(
-                        coldWorkShare: share,
+                        coldWorkShare: workShare,
                         coldSeconds: coldTaskSeconds,
                         position: .parallel,
                         confidenceFactor: Confidence.high.scoreFactor
                     ),
-                    fix: FindingFix(kind: prebuilt.fixKind, summary: prebuilt.summary, steps: prebuilt.steps),
+                    fix: FindingFix(kind: prebuilt.fixKind, summary: prebuilt.summary, steps: prebuilt.steps + [swiftInterfaceNote]),
                     docs: metadata.docs,
-                    locations: manifest.map { [Self.relativePath($0.directory, root: context.model.root)] } ?? []
+                    locations: manifest.map { [Paths.relativePath($0.directory, to: context.model.root)] } ?? []
                 ))
-            } else if share >= max(0.03, minShare) {
-                let percent = share * 100.0
+            } else if rawLineShare >= max(0.03, minShare) {
+                let percent = rawLineShare * 100.0
                 let (coldCost, _) = BuildCostCalibration.coldCost(
-                    share: share,
+                    share: workShare,
                     context: context,
-                    staticBasis: "swift-line-share",
+                    staticBasis: "compile-density-weighted Swift share",
                     note: "No official prebuilt XCFramework is listed in the offline registry"
                 )
                 let evidence: JSONValue = .object([
@@ -105,7 +113,8 @@ public struct ThirdPartySourceRule: Rule {
                     ("modules", .integer(pkg.modules)),
                     ("swiftFiles", .integer(pkg.statistics.swiftFiles)),
                     ("swiftLines", .integer(pkg.statistics.swiftLines)),
-                    ("share", .fraction(share)),
+                    ("share", .fraction(rawLineShare)),
+                    ("weightedWorkShare", .fraction(workShare)),
                 ])
                 findings.append(Finding(
                     id: "\(metadata.id)::\(FindingID.slug(pkg.identity))",
@@ -118,7 +127,7 @@ public struct ThirdPartySourceRule: Rule {
                     target: pkg.identity,
                     title: "\(pkg.identity) compiles from source (\(Self.formatPercent(percent)) of Swift lines)",
                     message: "\(pkg.identity) contributes \(Self.formatLines(pkg.statistics.swiftLines)) Swift lines across \(pkg.modules) \(pkg.modules == 1 ? "module" : "modules") (\(Self.formatPercent(percent)) of compiled Swift). No official prebuilt binary is listed in the offline registry.",
-                    help: "Prebuild \(pkg.identity) as an internal XCFramework or verify whether upstream publishes a binary artifact (run with --online to check GitHub Releases).",
+                    help: "Prebuild \(pkg.identity) as an internal XCFramework or verify whether upstream publishes a binary artifact (run with --online to check GitHub Releases). \(swiftInterfaceNote)",
                     confidence: .medium,
                     evidence: evidence,
                     cost: FindingCost(cold: coldCost),
@@ -130,10 +139,11 @@ public struct ThirdPartySourceRule: Rule {
                             "Check whether all imported products from \(pkg.identity) are needed in this scheme.",
                             "Re-run with `--online` to check GitHub Releases for an official XCFramework asset.",
                             "If none exists, archive an internal XCFramework on a release cadence and consume it via `.binaryTarget`.",
+                            swiftInterfaceNote,
                         ]
                     ),
                     docs: metadata.docs,
-                    locations: manifest.map { [Self.relativePath($0.directory, root: context.model.root)] } ?? []
+                    locations: manifest.map { [Paths.relativePath($0.directory, to: context.model.root)] } ?? []
                 ))
             } else {
                 smallNoBinary.append(pkg)
@@ -144,13 +154,14 @@ public struct ThirdPartySourceRule: Rule {
             let groupedLines = smallNoBinary.reduce(0) { $0 + $1.statistics.swiftLines }
             let groupedFiles = smallNoBinary.reduce(0) { $0 + $1.statistics.swiftFiles }
             let groupedShare = Double(groupedLines) / Double(totalLines)
+            let groupedWorkShare = smallNoBinary.reduce(0.0) { $0 + (weightedSharesByPackage[$1.identity] ?? 0.0) }
             if groupedShare >= minShare {
                 let names = smallNoBinary.map(\.identity)
                 let percent = groupedShare * 100.0
                 let (coldCost, _) = BuildCostCalibration.coldCost(
-                    share: groupedShare,
+                    share: groupedWorkShare > 0 ? groupedWorkShare : groupedShare,
                     context: context,
-                    staticBasis: "swift-line-share",
+                    staticBasis: "compile-density-weighted Swift share",
                     note: "Combined share of smaller third-party source packages"
                 )
                 let evidence: JSONValue = .object([

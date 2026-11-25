@@ -60,4 +60,33 @@ public enum Paths {
     public static func isWithin(_ path: String, _ ancestor: String) -> Bool {
         path == ancestor || path.hasPrefix(ancestor.hasSuffix("/") ? ancestor : ancestor + "/")
     }
+
+    /// Resolves filesystem symlinks (such as `/tmp` -> `/private/tmp` or `/var` -> `/private/var` on macOS).
+    public static func canonical(_ path: String) -> String {
+        let normalized = normalize(path)
+        return normalize(URL(fileURLWithPath: normalized).resolvingSymlinksInPath().path)
+    }
+
+    /// Returns `path` relative to `root`, handling symlinked prefixes like `/private/tmp` vs `/tmp`.
+    public static func relativePath(_ path: String, to root: String) -> String {
+        let normPath = normalize(path)
+        let normRoot = normalize(root)
+        let directPrefix = normRoot.hasSuffix("/") ? normRoot : normRoot + "/"
+        if normPath.hasPrefix(directPrefix) {
+            return String(normPath.dropFirst(directPrefix.count))
+        }
+        if normPath == normRoot {
+            return "."
+        }
+        let canonPath = canonical(normPath)
+        let canonRoot = canonical(normRoot)
+        let canonPrefix = canonRoot.hasSuffix("/") ? canonRoot : canonRoot + "/"
+        if canonPath.hasPrefix(canonPrefix) {
+            return String(canonPath.dropFirst(canonPrefix.count))
+        }
+        if canonPath == canonRoot {
+            return "."
+        }
+        return normPath
+    }
 }
