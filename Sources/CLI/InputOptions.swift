@@ -38,7 +38,10 @@ struct InputOptions: ParsableArguments {
         // `swift-doctor App.xcodeproj` and `swift-doctor project.yml` name the
         // project; the repository is the directory around it.
         let fileExtension = location.split(separator: ".").last.map(String.init) ?? ""
-        if ["xcodeproj", "yml", "yaml"].contains(fileExtension), FileManager.default.fileExists(atPath: location) {
+        let isPackageManifest = Paths.lastComponent(location) == "Package.swift"
+        if (["xcodeproj", "yml", "yaml"].contains(fileExtension) || isPackageManifest),
+           FileManager.default.fileExists(atPath: location)
+        {
             if explicitProject == nil {
                 explicitProject = location
             }

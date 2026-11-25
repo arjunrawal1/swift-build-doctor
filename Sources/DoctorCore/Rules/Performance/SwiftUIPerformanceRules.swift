@@ -479,11 +479,7 @@ public struct GeometryReaderOveruseRule: SourceRule {
                 scrollDepth += 1
             } else if name == "GeometryReader", !ASTHelpers.isInsidePreview(node) {
                 let span = file.lineSpan(of: node)
-                let wrapsScrollOrList = node.trimmedDescription.contains("ScrollView")
-                    || node.trimmedDescription.contains("List")
-                    || node.trimmedDescription.contains("ForEach")
-
-                if scrollDepth > 0 || span >= 20 || wrapsScrollOrList {
+                if scrollDepth > 0 || span >= 20 {
                     let detail = scrollDepth > 0
                         ? "GeometryReader is placed inside a scrolling container/cell, causing layout invalidation during scroll."
                         : "GeometryReader wraps a large view subtree (\(span) lines), risking broad layout invalidation."

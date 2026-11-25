@@ -44,6 +44,10 @@ public struct ExportedImportRule: SourceRule {
             guard ASTHelpers.hasAttribute("_exported", in: node.attributes) else {
                 return .visitChildren
             }
+            // Skip platform-compatibility shims guarded by `#if canImport(...)` (e.g. `#if canImport(FoundationNetworking)`).
+            if Self.isInsideCanImportBlock(node) {
+                return .visitChildren
+            }
             let moduleName = node.path.trimmedDescription
             findings.append(file.makeFinding(
                 metadata: metadata,
@@ -56,6 +60,20 @@ public struct ExportedImportRule: SourceRule {
                 ]
             ))
             return .visitChildren
+        }
+
+        private static func isInsideCanImportBlock(_ node: some SyntaxProtocol) -> Bool {
+            var current = node.parent
+            while let parent = current {
+                if let clause = parent.as(IfConfigClauseSyntax.self),
+                   let cond = clause.condition?.trimmedDescription,
+                   cond.contains("canImport(")
+                {
+                    return true
+                }
+                current = parent.parent
+            }
+            return false
         }
     }
 }

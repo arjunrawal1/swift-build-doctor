@@ -69,6 +69,47 @@ public struct BlockingCooperativeThreadRule: SourceRule {
             }
         }
 
+        private static let asyncClosureCalls: Set<String> = [
+            "Task", "Task.detached", "task", "addTask",
+            "withTaskGroup", "withThrowingTaskGroup",
+            "withDiscardingTaskGroup", "withThrowingDiscardingTaskGroup",
+            "withTaskCancellationHandler",
+        ]
+
+        override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
+            // Stop descending into synchronous/non-async closures (e.g., `serialQueue.async { semaphore.wait() }`
+            // or completion handlers inside `withCheckedContinuation`) because they execute outside the
+            // Swift concurrency cooperative thread pool.
+            guard let enclosingCall = enclosingCallOfClosure(node) else {
+                return .visitChildren
+            }
+            let qualified = ASTHelpers.qualifiedCallee(enclosingCall)
+            let callee = ASTHelpers.calleeName(enclosingCall)
+            if Self.asyncClosureCalls.contains(qualified) || Self.asyncClosureCalls.contains(callee) {
+                return .visitChildren
+            }
+            return .skipChildren
+        }
+
+        private func enclosingCallOfClosure(_ closure: ClosureExprSyntax) -> FunctionCallExprSyntax? {
+            if let call = closure.parent?.as(FunctionCallExprSyntax.self) {
+                return call
+            }
+            if let extra = closure.parent?.as(MultipleTrailingClosureElementSyntax.self),
+               let list = extra.parent?.as(MultipleTrailingClosureElementListSyntax.self),
+               let call = list.parent?.as(FunctionCallExprSyntax.self)
+            {
+                return call
+            }
+            if let labeled = closure.parent?.as(LabeledExprSyntax.self),
+               let list = labeled.parent?.as(LabeledExprListSyntax.self),
+               let call = list.parent?.as(FunctionCallExprSyntax.self)
+            {
+                return call
+            }
+            return nil
+        }
+
         override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
             let qualified = ASTHelpers.qualifiedCallee(node)
             let callee = ASTHelpers.calleeName(node)
@@ -386,16 +427,20 @@ public struct ActorReentrancyStaleCheckRule: SourceRule {
             var recheckedAfterAwait = Set<String>()
 
             for item in body.statements {
-                let text = item.trimmedDescription
-                let hasAwait = containsAwait(item)
-
                 if !seenAwait {
                     if let guardStmt = item.item.as(GuardStmtSyntax.self) {
                         checkedBeforeAwait.formUnion(referencedProperties(in: guardStmt.conditions, known: storedVars))
+                        // Only an `await` in the guard condition itself suspends the fall-through path;
+                        // an `await` inside the early-exiting `else { ... return/throw }` does not.
+                        if containsAwait(guardStmt.conditions) {
+                            seenAwait = true
+                        }
                     } else if let ifExpr = extractIfExpr(item) {
                         checkedBeforeAwait.formUnion(referencedProperties(in: ifExpr.conditions, known: storedVars))
-                    }
-                    if hasAwait {
+                        if containsFallthroughAwait(in: ifExpr) {
+                            seenAwait = true
+                        }
+                    } else if containsAwait(item) {
                         seenAwait = true
                     }
                 } else {
@@ -424,8 +469,43 @@ public struct ActorReentrancyStaleCheckRule: SourceRule {
                         }
                     }
                 }
-                _ = text
             }
+        }
+
+        /// Returns true only if `ifExpr` can suspend with `await` on a path that falls through to subsequent statements.
+        /// An early-exiting branch (`if let existing = cache[k] { return try await existing.value }`) does NOT suspend
+        /// the fall-through path.
+        private func containsFallthroughAwait(in ifExpr: IfExprSyntax) -> Bool {
+            if containsAwait(ifExpr.conditions) {
+                return true
+            }
+            if !blockAlwaysExits(ifExpr.body) && containsAwait(ifExpr.body) {
+                return true
+            }
+            if let elseBody = ifExpr.elseBody {
+                switch elseBody {
+                case let .codeBlock(block):
+                    if !blockAlwaysExits(block) && containsAwait(block) {
+                        return true
+                    }
+                case let .ifExpr(nested):
+                    if containsFallthroughAwait(in: nested) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        private func blockAlwaysExits(_ block: CodeBlockSyntax) -> Bool {
+            guard let last = block.statements.last else { return false }
+            if last.item.is(ReturnStmtSyntax.self) || last.item.is(ThrowStmtSyntax.self)
+                || last.item.is(BreakStmtSyntax.self) || last.item.is(ContinueStmtSyntax.self)
+            {
+                return true
+            }
+            let text = last.trimmedDescription
+            return text.hasPrefix("fatalError(") || text.hasPrefix("preconditionFailure(")
         }
 
         private func extractIfExpr(_ item: CodeBlockItemSyntax) -> IfExprSyntax? {

@@ -39,6 +39,9 @@ enum PackageResolved {
         case .xcodegen:
             // The generated project is usually not committed, but its Package.resolved is.
             projectDirectory = Paths.join(Paths.parent(project.path), "\(project.name).xcodeproj")
+        case .swiftPackage:
+            projectDirectory = Paths.parent(project.path)
+            candidates.append("\(projectDirectory)/Package.resolved")
         }
         candidates.append("\(projectDirectory)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
 

@@ -90,6 +90,25 @@ public struct ModelLoader {
             modules[module.id] = module
         }
 
+        // For standalone SwiftPM packages (`Package.swift`), synthesize a default scheme
+        // building all first-party non-test targets of the root package.
+        var finalSource = source
+        var finalSchemes = contents.schemes
+        if location.kind == .swiftPackage {
+            let rootIdentity = PackageIdentity.from(directory: projectDirectory)
+            if let rootPackage = graph.packages[rootIdentity] {
+                let packageName = rootPackage.manifest.name
+                finalSource = ProjectSource(kind: .swiftPackage, path: location.path, name: packageName, files: [location.path])
+                let rootTargets = modules.values
+                    .filter { $0.id.package == rootIdentity && $0.kind != .tests && $0.kind != .plugin }
+                    .map(\.id)
+                    .sorted()
+                if !rootTargets.isEmpty {
+                    finalSchemes = [SchemeDescription(name: packageName, targets: rootTargets, isImplicit: true)]
+                }
+            }
+        }
+
         // Package products that project targets link.
         let projectLocalPackages = contents.packages.compactMap { reference -> String? in
             if case let .local(directory) = reference { return PackageIdentity.from(directory: directory) }
@@ -141,9 +160,9 @@ public struct ModelLoader {
 
         return BuildModel(
             root: root,
-            project: source,
+            project: finalSource,
             modules: modules,
-            schemes: contents.schemes,
+            schemes: finalSchemes,
             packages: packages,
             pins: pins,
             missingPackages: graph.missing.sorted(),
@@ -195,6 +214,12 @@ public struct ModelLoader {
                 projectName: name,
                 configuration: options.configuration
             ).read()
+        case .swiftPackage:
+            projectDirectory = Paths.parent(location.path)
+            let fallbackName = Paths.lastComponent(projectDirectory)
+            source = ProjectSource(kind: .swiftPackage, path: location.path, name: fallbackName, files: [location.path])
+            contents = ProjectContents(name: fallbackName)
+            contents.packages = [.local(directory: projectDirectory)]
         }
         return (source, contents, projectDirectory)
     }

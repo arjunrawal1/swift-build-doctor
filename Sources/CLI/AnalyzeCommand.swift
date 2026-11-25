@@ -490,7 +490,10 @@ struct AnalyzeCommand: ParsableCommand {
         var projectPath = explicitProject.map { Paths.absolute($0) }
 
         let fileExtension = location.split(separator: ".").last.map(String.init) ?? ""
-        if ["xcodeproj", "yml", "yaml"].contains(fileExtension), FileManager.default.fileExists(atPath: location) {
+        let isPackageManifest = Paths.lastComponent(location) == "Package.swift"
+        if (["xcodeproj", "yml", "yaml"].contains(fileExtension) || isPackageManifest),
+           FileManager.default.fileExists(atPath: location)
+        {
             if projectPath == nil {
                 projectPath = location
             }

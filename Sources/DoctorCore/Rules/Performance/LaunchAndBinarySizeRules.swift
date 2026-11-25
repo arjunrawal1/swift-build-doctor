@@ -137,6 +137,8 @@ public struct UnthinnedLooseAssetsRule: Rule {
                 guard seen.insert(resource).inserted else { continue }
                 let lower = resource.lowercased()
                 guard !lower.contains(".xcassets/") && !lower.hasSuffix(".xcassets") else { continue }
+                // Exclude iOS 26 Icon Composer bundles (`*.icon/Assets/*.png`).
+                guard !lower.contains(".icon/") && !lower.hasSuffix(".icon") else { continue }
                 guard lower.hasSuffix(".png") || lower.hasSuffix(".jpg") || lower.hasSuffix(".jpeg") else { continue }
                 guard let attrs = try? fm.attributesOfItem(atPath: resource),
                       let size = attrs[.size] as? Int,

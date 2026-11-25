@@ -410,7 +410,10 @@ public struct AwaitInLoopRule: SourceRule {
             // Find direct await expressions in the loop body (not inside nested closures or nested loops).
             let finder = DirectAwaitFinder()
             finder.walk(node.body)
-            if let firstAwait = finder.firstAwait {
+            let loopVars = Self.boundIdentifiers(in: node.pattern)
+            // Skip loops collecting already-spawned concurrent tasks (e.g. `for task in tasks { await task.value }`).
+            let nonTaskCollectAwaits = finder.awaits.filter { !Self.isAwaitingSpawnedTaskValue($0, loopVars: loopVars) }
+            if let firstAwait = nonTaskCollectAwaits.first {
                 findings.append(file.makeFinding(
                     metadata: metadata,
                     node: firstAwait,
@@ -423,6 +426,33 @@ public struct AwaitInLoopRule: SourceRule {
                 ))
             }
             return .visitChildren
+        }
+
+        private static func boundIdentifiers(in pattern: PatternSyntax) -> Set<String> {
+            final class PatternIdentCollector: SyntaxVisitor {
+                var names = Set<String>()
+                init() { super.init(viewMode: .sourceAccurate) }
+                override func visit(_ node: IdentifierPatternSyntax) -> SyntaxVisitorContinueKind {
+                    names.insert(node.identifier.text)
+                    return .visitChildren
+                }
+            }
+            let c = PatternIdentCollector()
+            c.walk(pattern)
+            return c.names
+        }
+
+        private static func isAwaitingSpawnedTaskValue(_ awaitExpr: AwaitExprSyntax, loopVars: Set<String>) -> Bool {
+            guard let member = awaitExpr.expression.as(MemberAccessExprSyntax.self) else {
+                return false
+            }
+            let prop = member.declName.baseName.text
+            guard prop == "value" || prop == "result",
+                  let base = member.base?.trimmedDescription
+            else {
+                return false
+            }
+            return loopVars.contains(base) || base.lowercased().contains("task")
         }
     }
 
@@ -452,7 +482,7 @@ public struct AwaitInLoopRule: SourceRule {
     }
 
     private final class DirectAwaitFinder: SyntaxVisitor {
-        var firstAwait: AwaitExprSyntax?
+        var awaits = [AwaitExprSyntax]()
 
         init() { super.init(viewMode: .sourceAccurate) }
 
@@ -461,9 +491,7 @@ public struct AwaitInLoopRule: SourceRule {
         override func visit(_ node: WhileStmtSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
 
         override func visit(_ node: AwaitExprSyntax) -> SyntaxVisitorContinueKind {
-            if firstAwait == nil {
-                firstAwait = node
-            }
+            awaits.append(node)
             return .skipChildren
         }
     }

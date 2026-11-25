@@ -90,7 +90,7 @@ public final class LintCache: @unchecked Sendable {
         public let findings: [CachedFinding]
         public let inlineSuppressed: [String: String]
 
-        public static let currentFormatVersion = 2
+        public static let currentFormatVersion = 3
     }
 
     public let directory: String?

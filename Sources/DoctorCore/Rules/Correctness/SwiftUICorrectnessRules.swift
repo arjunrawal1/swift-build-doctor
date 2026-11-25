@@ -62,7 +62,10 @@ public struct ObservedObjectInlineInitRule: SourceRule {
             else {
                 return .visitChildren
             }
-            for binding in node.bindings where binding.initializer != nil {
+            for binding in node.bindings {
+                guard let initializer = binding.initializer,
+                      Self.isInlineFactoryOrConstructorCall(initializer.value)
+                else { continue }
                 let name = binding.pattern.trimmedDescription
                 findings.append(file.makeFinding(
                     metadata: metadata,
@@ -76,6 +79,27 @@ public struct ObservedObjectInlineInitRule: SourceRule {
                 ))
             }
             return .visitChildren
+        }
+
+        /// Returns true only for constructor/factory call expressions (e.g. `ViewModel()`, `ViewModel.make()`),
+        /// excluding singleton/shared property accesses like `AppEnvironment.current` or `Store.shared`.
+        private static func isInlineFactoryOrConstructorCall(_ expr: ExprSyntax) -> Bool {
+            var current = expr
+            while true {
+                if let tryExpr = current.as(TryExprSyntax.self) {
+                    current = tryExpr.expression
+                } else if let force = current.as(ForceUnwrapExprSyntax.self) {
+                    current = force.expression
+                } else if let tuple = current.as(TupleExprSyntax.self),
+                          tuple.elements.count == 1,
+                          let only = tuple.elements.first
+                {
+                    current = only.expression
+                } else {
+                    break
+                }
+            }
+            return current.is(FunctionCallExprSyntax.self)
         }
     }
 }

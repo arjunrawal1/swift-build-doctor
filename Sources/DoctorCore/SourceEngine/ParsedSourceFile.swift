@@ -283,9 +283,13 @@ public enum RequiredReasonAPIDetector {
         if content.contains("UserDefaults") || content.contains("@AppStorage") || content.contains("NSUserDefaults") {
             categories.insert(.userDefaults)
         }
-        if content.contains(".creationDate") || content.contains(".modificationDate")
-            || content.contains("contentModificationDateKey") || content.contains("creationDateKey")
+        if content.contains("creationDateKey") || content.contains("contentModificationDateKey")
+            || content.contains("attributeModificationDateKey")
             || content.contains("FileAttributeKey.creationDate") || content.contains("FileAttributeKey.modificationDate")
+            || content.contains("NSFileCreationDate") || content.contains("NSFileModificationDate")
+            || content.contains("getattrlist(") || content.contains("fgetattrlist(")
+            || content.contains("getattrlistbulk(")
+            || content.range(of: #"\b(?:l|f)?stat(?:at)?\("#, options: .regularExpression) != nil
         {
             categories.insert(.fileTimestamp)
         }

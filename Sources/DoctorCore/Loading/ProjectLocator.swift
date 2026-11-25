@@ -16,7 +16,7 @@ enum ProjectLocator {
     static func locate(root: String, explicit: String?) throws -> Location {
         if let explicit {
             guard let kind = kind(of: explicit) else {
-                throw DoctorError("\(explicit) is neither an XcodeGen spec (.yml, .yaml, .json) nor an .xcodeproj.")
+                throw DoctorError("\(explicit) is neither an XcodeGen spec (.yml, .yaml, .json), an .xcodeproj, nor a Package.swift manifest.")
             }
             guard FileManager.default.fileExists(atPath: explicit) else {
                 throw DoctorError("\(explicit) does not exist.")
@@ -54,10 +54,19 @@ enum ProjectLocator {
         if projects.count > 1 {
             throw DoctorError("Several Xcode projects were found: \(projects.joined(separator: ", ")). Choose one with --project.")
         }
-        throw DoctorError("No XcodeGen spec or Xcode project was found in \(root). Name one with --project.")
+
+        // Fall back to a standalone SwiftPM package (`Package.swift`).
+        if names.contains("Package.swift") && Paths.isFile("\(root)/Package.swift") {
+            return Location(kind: .swiftPackage, path: "\(root)/Package.swift")
+        }
+
+        throw DoctorError("No XcodeGen spec, Xcode project, or Package.swift was found in \(root). Name one with --project.")
     }
 
     private static func kind(of path: String) -> ProjectSource.Kind? {
+        if Paths.lastComponent(path) == "Package.swift" {
+            return .swiftPackage
+        }
         switch SourceDirectory.pathExtension(path) {
         case "yml", "yaml", "json": return .xcodegen
         case "xcodeproj": return .xcodeproj

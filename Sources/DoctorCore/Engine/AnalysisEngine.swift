@@ -617,10 +617,24 @@ public struct AnalysisEngine: Sendable {
             }
         }
 
-        // Determine if score should be omitted (partial run or missing remote checkouts in static mode).
+        // Determine if score should be omitted (partial CLI filter or diff scope).
+        // Missing third-party checkouts in offline mode keep the 0–100 score active (all 5 code-quality
+        // pillars run normally alongside a partial Build pillar) while recording a warning + skippedCheck.
         let isPartialRun = options.categories != nil || !options.includeWarnings || options.mode != "full" || isFileScopedDiff
         let missingThirdParty = summary.missingPackages
         let missingCheckouts = !missingThirdParty.isEmpty
+
+        var extraScoreWarnings = [String]()
+        if missingCheckouts && !isFileScopedDiff {
+            let names = missingThirdParty.sorted().prefix(5).joined(separator: ", ")
+            let suffix = missingThirdParty.count > 5 ? ", …" : ""
+            let noun = missingThirdParty.count == 1 ? "checkout is" : "checkouts are"
+            let reason = "\(missingThirdParty.count) remote package \(noun) missing (\(names)\(suffix)); pass --fetch or --checkouts to complete Build analysis"
+            if !skippedChecks.contains(where: { $0.rule == "build/third-party-source" }) {
+                skippedChecks.append(SkippedCheck(rule: "build/third-party-source", reason: reason))
+            }
+            extraScoreWarnings.append("Build pillar is partial (\(reason)).")
+        }
 
         let scoreOmittedReason: String?
         if isPartialRun {
@@ -631,9 +645,6 @@ public struct AnalysisEngine: Sendable {
             } else {
                 scoreOmittedReason = "score omitted for partial (\(options.mode)) run"
             }
-        } else if options.basis == .static && missingCheckouts {
-            let names = missingThirdParty.sorted().prefix(5).joined(separator: ", ")
-            scoreOmittedReason = "score omitted because \(missingThirdParty.count) remote package checkouts are missing (\(names)); pass --checkouts or --fetch"
         } else {
             scoreOmittedReason = nil
         }
@@ -657,7 +668,8 @@ public struct AnalysisEngine: Sendable {
             calibration: options.calibration,
             productionSwiftFiles: effectiveProductionFiles,
             acceptedFindingIDs: acceptedIDs,
-            scoredFileContexts: ciContexts
+            scoredFileContexts: ciContexts,
+            extraWarnings: extraScoreWarnings
         )
         let scored = HealthScorer.score(findings: rawFindings, input: scorerInput)
 

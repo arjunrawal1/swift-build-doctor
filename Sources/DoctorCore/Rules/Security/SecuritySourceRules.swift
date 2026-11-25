@@ -27,6 +27,7 @@ public struct HardcodedSecretRule: SourceRule {
         ("GitHub personal access token", #"(?:ghp|gho|ghu|ghs)_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{30,}"#),
         ("Google API key", #"AIza[0-9A-Za-z_-]{35}"#),
         ("Slack token", #"xox[baprs]-[0-9A-Za-z-]{10,}"#),
+        ("App SDK API key", #"appl_[A-Za-z0-9]{16,}"#),
         ("PEM private key", #"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----"#),
         ("JSON Web Token", #"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"#),
     ]
@@ -40,13 +41,15 @@ public struct HardcodedSecretRule: SourceRule {
     private static let placeholderTokens = [
         "example", "placeholder", "your_", "your-", "changeme", "dummy",
         "sample", "fake", "mock", "test_", "test-", "xxxx", "****", "redacted",
-        "todo", "replace_me", "<", ">", "$(", "${",
+        "todo", "replace_me", "_secret_x", "secret_x", "<", ">", "$(", "${",
     ]
 
     public func analyze(file: ParsedSourceFile, config: DoctorConfig) -> [Finding] {
         // Quick skip if file has no string literals at all.
         guard file.content.contains("\"") else { return [] }
-        let visitor = Visitor(file: file, metadata: metadata)
+        let fileName = URL(fileURLWithPath: file.displayPath).lastPathComponent.lowercased()
+        let isTemplateFile = fileName.hasSuffix("templates.swift") || fileName.hasSuffix("template.swift")
+        let visitor = Visitor(file: file, metadata: metadata, isTemplateFile: isTemplateFile)
         visitor.walk(file.syntaxTree)
         return visitor.findings
     }
@@ -151,6 +154,14 @@ public struct HardcodedSecretRule: SourceRule {
         if placeholderTokens.contains(where: { lower.contains($0) }) {
             return false
         }
+        // Exclude reverse-DNS / bundle-style Keychain & UserDefaults key identifiers (e.g. "org.example.app.password").
+        if isReverseDNSIdentifier(trimmed) {
+            return false
+        }
+        // Exclude pure lowercase snake_case or kebab-case identifier keys (e.g. "notifications_private_key").
+        if isIdentifierKeyName(trimmed) {
+            return false
+        }
         let lowerName = variableName.lowercased()
         guard sensitiveNameFragments.contains(where: { lowerName.contains($0) }) else {
             return false
@@ -160,6 +171,23 @@ public struct HardcodedSecretRule: SourceRule {
             return false
         }
         return shannonEntropy(trimmed) >= 3.2
+    }
+
+    private static func isReverseDNSIdentifier(_ value: String) -> Bool {
+        // Matches 3+ dot-separated identifier segments like "com.example.AppEnvironment.oauthToken".
+        value.range(of: #"^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+){2,}$"#, options: .regularExpression) != nil
+    }
+
+    private static func isIdentifierKeyName(_ value: String) -> Bool {
+        // Pure lowercase snake_case (`notifications_private_key`, `api_access_token`) or kebab-case (`auth-token-key`)
+        // without digits mixed like random hex/base64 secrets.
+        if value.range(of: #"^[a-z]+(?:_[a-z]+)+$"#, options: .regularExpression) != nil {
+            return true
+        }
+        if value.range(of: #"^[a-z]+(?:-[a-z]+)+$"#, options: .regularExpression) != nil {
+            return true
+        }
+        return false
     }
 
     private static func shannonEntropy(_ string: String) -> Double {
@@ -178,12 +206,14 @@ public struct HardcodedSecretRule: SourceRule {
     private final class Visitor: SyntaxVisitor {
         let file: ParsedSourceFile
         let metadata: RuleMetadata
+        let isTemplateFile: Bool
         var reportedLines = Set<Int>()
         var findings = [Finding]()
 
-        init(file: ParsedSourceFile, metadata: RuleMetadata) {
+        init(file: ParsedSourceFile, metadata: RuleMetadata, isTemplateFile: Bool) {
             self.file = file
             self.metadata = metadata
+            self.isTemplateFile = isTemplateFile
             super.init(viewMode: .sourceAccurate)
         }
 
@@ -211,6 +241,9 @@ public struct HardcodedSecretRule: SourceRule {
                 ))
                 return .visitChildren
             }
+
+            // Skip heuristic secret assignment checks inside `*Templates.swift` / `*Template.swift` files.
+            guard !isTemplateFile else { return .visitChildren }
 
             // Check contextual variable / constant / dictionary assignment.
             if let assignedName = enclosingAssignedName(for: node),

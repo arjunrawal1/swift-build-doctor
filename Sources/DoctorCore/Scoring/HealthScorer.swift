@@ -108,6 +108,7 @@ public enum HealthScorer {
         public let acceptedFindingIDs: Set<String>
         public let scoredFileContexts: Set<FileContext>
         public let coreCount: Int
+        public let extraWarnings: [String]
 
         public init(
             activePillars: [Pillar],
@@ -117,7 +118,8 @@ public enum HealthScorer {
             productionSwiftFiles: Int,
             acceptedFindingIDs: Set<String> = [],
             scoredFileContexts: Set<FileContext> = [.production, .project],
-            coreCount: Int = ProcessInfo.processInfo.processorCount
+            coreCount: Int = ProcessInfo.processInfo.processorCount,
+            extraWarnings: [String] = []
         ) {
             self.activePillars = activePillars
             self.applicablePillars = applicablePillars ?? Set(activePillars)
@@ -127,6 +129,7 @@ public enum HealthScorer {
             self.acceptedFindingIDs = acceptedFindingIDs
             self.scoredFileContexts = scoredFileContexts
             self.coreCount = max(coreCount, 1)
+            self.extraWarnings = extraWarnings
         }
     }
 
@@ -172,7 +175,7 @@ public enum HealthScorer {
             acceptedPoints: acceptedPoints,
             projected: projected,
             pillars: eval.pillarScores,
-            warnings: eval.warnings
+            warnings: eval.warnings + input.extraWarnings
         )
 
         return Result(score: healthScore, findings: annotated)
@@ -336,8 +339,8 @@ public enum HealthScorer {
                     let pillarPts = (cPts + iPts) / max(subCount, 1.0)
                     let headlinePts = pillarPts * weight
                     findings[idx].scoreImpact = FindingScoreImpact(
-                        pillarPoints: roundToTenth(pillarPts),
-                        headlinePoints: roundToTenth(headlinePts),
+                        pillarPoints: pillarPts,
+                        headlinePoints: headlinePts,
                         coldSeconds: hasColdRef ? roundToTenth(cSec) : nil,
                         incrementalSeconds: hasIncRef ? roundToTenth(iSec) : nil,
                         position: si.position,
@@ -402,8 +405,8 @@ public enum HealthScorer {
                     return roundToTenth(raw)
                 }
                 findings[idx].scoreImpact = FindingScoreImpact(
-                    pillarPoints: roundToTenth(pillarPts),
-                    headlinePoints: roundToTenth(headlinePts),
+                    pillarPoints: pillarPts,
+                    headlinePoints: headlinePts,
                     coldSeconds: estColdSeconds,
                     incrementalSeconds: nil,
                     position: si.position,
@@ -477,8 +480,8 @@ public enum HealthScorer {
                 let perFindingHeadline = perFindingPillar * weight
                 for idx in indices {
                     findings[idx].scoreImpact = FindingScoreImpact(
-                        pillarPoints: roundToTenth(perFindingPillar),
-                        headlinePoints: roundToTenth(perFindingHeadline),
+                        pillarPoints: perFindingPillar,
+                        headlinePoints: perFindingHeadline,
                         coldSeconds: nil,
                         incrementalSeconds: nil,
                         position: nil,

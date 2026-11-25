@@ -27,6 +27,8 @@ public struct ProjectSource: Sendable {
         case xcodegen
         /// An `.xcodeproj` directory.
         case xcodeproj
+        /// A standalone SwiftPM package (`Package.swift`).
+        case swiftPackage = "swift-package"
     }
 
     public let kind: Kind
