@@ -85,7 +85,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
       - uses: actions/download-artifact@v4
         with:
@@ -118,7 +118,9 @@ jobs:
             --out final-assets/swift-doctor.rb
 
       - name: Run clean-directory npm smoke test
-        run: Scripts/npm-smoke-test.sh artifacts/linux-static/dist/swift-doctor-linux-x86_64
+        run: |
+          chmod +x artifacts/linux-static/dist/swift-doctor-linux-x86_64
+          Scripts/npm-smoke-test.sh artifacts/linux-static/dist/swift-doctor-linux-x86_64
 
       - name: Create GitHub Release with binaries, checksums, and Homebrew formula
         env:
@@ -134,7 +136,7 @@ jobs:
             --generate-notes
 
       - name: Publish npm packages with OIDC Trusted Publishing
-        if: github.event_name == 'push' || inputs.publish_npm == true
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish_npm == true) || (github.event_name == 'push' && vars.ENABLE_NPM_PUBLISH == 'true')
         run: |
           VERSION="${{ steps.meta.outputs.version }}"
           for pkg in swift-doctor swift-doctor-darwin swift-doctor-linux-x64 swift-doctor-linux-arm64; do
