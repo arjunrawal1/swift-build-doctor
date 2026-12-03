@@ -107,7 +107,8 @@ jobs:
     needs: macos-gate
     if: needs.macos-gate.outputs.run == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    # Every step has its own limit as well, so that a hang costs minutes, not the whole budget.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -117,17 +118,23 @@ jobs:
           restore-keys: macos-
       - name: Toolchain
         run: swift --version
-      - name: Test
-        run: swift test
+      - name: Build
+        timeout-minutes: 10
+        run: swift build --build-tests
       - name: Run
+        timeout-minutes: 2
         run: |
-          swift build --product swift-build-doctor
           "$(swift build --show-bin-path)/swift-build-doctor" --version
           "$(swift build --show-bin-path)/swift-build-doctor" --help
       - name: Output for the fixtures matches Fixtures/expected
+        timeout-minutes: 3
         run: Scripts/smoke-test.sh "$(swift build --show-bin-path)/swift-build-doctor"
+      - name: Test
+        timeout-minutes: 5
+        run: swift test --skip-build
       - name: Build the universal executable
         if: github.event_name != 'pull_request'
+        timeout-minutes: 10
         run: |
           Scripts/build-release.sh macos-universal
           lipo -archs dist/swift-build-doctor-macos-universal | tee /dev/stderr | grep -q 'x86_64 arm64\|arm64 x86_64'
