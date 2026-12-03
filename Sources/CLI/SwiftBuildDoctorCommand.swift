@@ -6,11 +6,13 @@ struct SwiftBuildDoctorCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "swift-build-doctor",
         abstract: "Finds what makes a Swift or Xcode build slow.",
-        discussion: "Pre-release. The analysis commands are not implemented yet.",
-        version: SwiftBuildDoctor.version
+        discussion: """
+        Reads a repository's project description and package manifests and reports what a \
+        scheme compiles. Pre-release: no rules are implemented yet. Nothing is built, and \
+        nothing is downloaded unless --fetch is passed.
+        """,
+        version: SwiftBuildDoctor.version,
+        subcommands: [AnalyzeCommand.self, ModelCommand.self],
+        defaultSubcommand: AnalyzeCommand.self
     )
-
-    func run() throws {
-        print(Self.helpMessage())
-    }
 }

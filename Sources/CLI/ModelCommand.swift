@@ -1,0 +1,29 @@
+import ArgumentParser
+import DoctorCore
+
+extension ModelListing.Kind: ExpressibleByArgument {}
+
+struct ModelCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "model",
+        abstract: "List the modules, packages or files that a scheme builds.",
+        discussion: "With --format json, prints everything at once: schemes, packages, and every module with its dependencies and source files."
+    )
+
+    @OptionGroup var input: InputOptions
+
+    @Option(help: "What to list.")
+    var list: ModelListing.Kind = .modules
+
+    func run() throws {
+        try reportingErrors(format: input.format) {
+            let (model, summary) = try input.load()
+            switch input.format {
+            case .terminal:
+                print(ModelListing.text(list, model: model, summary: summary), terminator: "")
+            case .json:
+                print(ModelListing.json(model: model, summary: summary, toolVersion: SwiftBuildDoctor.version).serialized(), terminator: "")
+            }
+        }
+    }
+}
