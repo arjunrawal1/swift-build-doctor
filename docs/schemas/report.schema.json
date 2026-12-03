@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arjunrawal1.github.io/swift-doctor/schema/report.schema.json",
+  "$id": "https://arjunrawal1.github.io/swift-doctor/schemas/report.schema.json",
   "title": "swift-doctor JSON report",
   "description": "Stable camelCase JSON output envelope for swift-doctor --json.",
   "type": "object",

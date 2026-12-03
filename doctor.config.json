@@ -3,7 +3,8 @@
   "blocking": "error",
   "ignore": {
     "files": [
-      "Vendor/**"
+      "Vendor/**",
+      "Fixtures/**"
     ]
   }
 }

@@ -98,7 +98,7 @@ public enum BlockingLevel: String, CaseIterable, Hashable, Sendable {
 
 /// Declared static metadata for one diagnostic rule.
 public struct RuleMetadata: Sendable, Hashable {
-    public static let docsBaseURL = "https://arjunrawal1.github.io/swift-doctor/docs/rules"
+    public static let docsBaseURL = "https://arjunrawal1.github.io/swift-doctor/rules"
 
     public let id: String
     public let title: String
@@ -150,7 +150,7 @@ public struct RuleMetadata: Sendable, Hashable {
         self.explanation = explanation
         self.since = since
         self.lifecycle = lifecycle
-        self.docs = docs ?? "\(Self.docsBaseURL)/\(id)"
+        self.docs = docs ?? "\(Self.docsBaseURL)/\(id).html"
     }
 }
 

@@ -718,11 +718,23 @@ public struct UnsafeWebViewOrTLSRule: SourceRule {
 
         override func visit(_ node: StringLiteralExprSyntax) -> SyntaxVisitorContinueKind {
             guard let literal = ASTHelpers.simpleStringLiteral(ExprSyntax(node)),
-                  literal.lowercased().hasPrefix("javascript:"),
-                  literal.count > "javascript:".count,
                   !ASTHelpers.isInsidePreview(node)
             else {
                 return .visitChildren
+            }
+            let lower = literal.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard lower.hasPrefix("javascript:") else {
+                return .visitChildren
+            }
+            if lower == "javascript:" {
+                let isConcatenated: Bool = {
+                    if node.parent?.is(InfixOperatorExprSyntax.self) == true { return true }
+                    if let list = node.parent?.as(ExprListSyntax.self) {
+                        return list.contains { $0.as(BinaryOperatorExprSyntax.self)?.operator.text == "+" }
+                    }
+                    return false
+                }()
+                guard isConcatenated else { return .visitChildren }
             }
             findings.append(file.makeFinding(
                 metadata: metadata,

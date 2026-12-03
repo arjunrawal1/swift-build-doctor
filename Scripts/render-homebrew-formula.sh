@@ -56,6 +56,7 @@ class SwiftDoctor < Formula
 
   def install
     bin.install "swift-doctor"
+    prefix.install "LICENSE", "THIRD_PARTY_LICENSES.txt"
   end
 
   test do

@@ -236,6 +236,10 @@ import Testing
         let good = """
         import WebKit
         final class SafeBridge: NSObject, WKScriptMessageHandler {
+            let blockedSchemes = ["javascript:", "data:", "vbscript:"]
+            func isAllowed(_ url: String) -> Bool {
+                !url.lowercased().hasPrefix("javascript:")
+            }
             func setup(_ webView: WKWebView) {
                 #if DEBUG
                 webView.isInspectable = true
@@ -249,6 +253,13 @@ import Testing
         """
         #expect(runRule(UnsafeWebViewOrTLSRule(), on: bad).count == 4)
         #expect(runRule(UnsafeWebViewOrTLSRule(), on: good).isEmpty)
+
+        let concatBad = """
+        func build(_ payload: String) -> String {
+            "javascript:" + payload
+        }
+        """
+        #expect(runRule(UnsafeWebViewOrTLSRule(), on: concatBad).count == 1)
     }
 
     // 37. security/missing-privacy-manifest

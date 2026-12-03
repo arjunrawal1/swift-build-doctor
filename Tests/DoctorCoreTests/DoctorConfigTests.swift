@@ -7,7 +7,7 @@ import Testing
         let raw = """
         {
           // Line comment with http://example.com
-          "$schema": "https://arjunrawal1.github.io/swift-doctor/schema/doctor.config.schema.json",
+          "$schema": "https://arjunrawal1.github.io/swift-doctor/schemas/doctor.config.schema.json",
           /* Multi-line
              block comment */
           "schemes": [
@@ -49,7 +49,7 @@ import Testing
         """
 
         let config = try DoctorConfig.parse(text: raw, sourcePath: "/tmp/doctor.config.jsonc")
-        #expect(config.schemaURL == "https://arjunrawal1.github.io/swift-doctor/schema/doctor.config.schema.json")
+        #expect(config.schemaURL == "https://arjunrawal1.github.io/swift-doctor/schemas/doctor.config.schema.json")
         #expect(config.schemes == ["Harbor", "HarborWidget"])
         #expect(config.blocking == .warning)
         #expect(config.warnings == true)

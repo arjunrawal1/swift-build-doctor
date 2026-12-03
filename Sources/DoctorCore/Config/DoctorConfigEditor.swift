@@ -2,7 +2,7 @@ import Foundation
 
 /// Edits or creates `doctor.config.json` on disk for `swift-doctor rules set|enable|disable|category|ignore-tag|unignore-tag`.
 public enum DoctorConfigEditor {
-    public static let defaultSchemaURL = "https://arjunrawal1.github.io/swift-doctor/schema/doctor.config.schema.json"
+    public static let defaultSchemaURL = "https://arjunrawal1.github.io/swift-doctor/schemas/doctor.config.schema.json"
 
     /// Resolves the target config file path in `directory` (updating an existing discovered file,
     /// or creating `<directory>/doctor.config.json`).

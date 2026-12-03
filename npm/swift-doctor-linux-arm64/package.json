@@ -1,12 +1,13 @@
 {
   "name": "@swift-doctor/linux-arm64",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Prebuilt statically linked Linux arm64 native binary for swift-doctor.",
   "author": "Arjun Rawal",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/arjunrawal1/swift-doctor.git"
+    "url": "git+https://github.com/arjunrawal1/swift-doctor.git",
+    "directory": "npm/swift-doctor-linux-arm64"
   },
   "bugs": {
     "url": "https://github.com/arjunrawal1/swift-doctor/issues"
@@ -21,11 +22,16 @@
     "linter",
     "cli"
   ],
-  "os": ["linux"],
-  "cpu": ["arm64"],
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
   "files": [
     "bin/swift-doctor",
-    "LICENSE"
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.txt"
   ],
   "publishConfig": {
     "access": "public"

@@ -56,17 +56,19 @@ public enum InstallManager {
         let hasCursor = Paths.isDirectory(Paths.join(root, ".cursor"))
         let hasClaude = Paths.isDirectory(Paths.join(root, ".claude"))
         let hasAgents = Paths.isDirectory(Paths.join(root, ".agents"))
+        let hasOpenCode = Paths.isDirectory(Paths.join(root, ".opencode"))
 
         var detected = [String]()
         if hasCursor { detected.append("cursor") }
         if hasClaude { detected.append("claude") }
         if hasAgents { detected.append("agents") }
+        if hasOpenCode { detected.append("opencode") }
 
-        // If no agent config directory exists yet, install for Cursor, Claude Code, and Codex (.agents) so any agent discovers the skill immediately.
-        let noneDetected = !hasCursor && !hasClaude && !hasAgents
+        // If no agent config directory exists yet, install for Cursor, Claude Code, and Codex/OpenCode (.agents) so any agent discovers the skill immediately.
+        let noneDetected = detected.isEmpty
         let installCursor = hasCursor || noneDetected
         let installClaude = hasClaude || noneDetected
-        let installAgents = hasAgents || noneDetected
+        let installAgents = hasAgents || hasOpenCode || noneDetected
 
         var actions = [ActionRecord]()
 
@@ -98,14 +100,24 @@ public enum InstallManager {
             fi
             """
             if installCursor {
-                let hookPath = Paths.join(root, ".cursor/hooks/swift-doctor-check.sh")
+                let relativeScript = ".cursor/hooks/swift-doctor-check.sh"
+                let hookPath = Paths.join(root, relativeScript)
                 let status = try writeFile(script + "\n", to: hookPath, executable: true, dryRun: options.dryRun)
                 actions.append(ActionRecord(kind: "agent-hook:cursor", path: hookPath, status: status))
+
+                let configPath = Paths.join(root, ".cursor/hooks.json")
+                let configStatus = try upsertCursorHooksConfig(at: configPath, command: relativeScript, dryRun: options.dryRun)
+                actions.append(ActionRecord(kind: "agent-hook-config:cursor", path: configPath, status: configStatus))
             }
             if installClaude {
-                let hookPath = Paths.join(root, ".claude/hooks/swift-doctor-check.sh")
+                let relativeScript = ".claude/hooks/swift-doctor-check.sh"
+                let hookPath = Paths.join(root, relativeScript)
                 let status = try writeFile(script + "\n", to: hookPath, executable: true, dryRun: options.dryRun)
                 actions.append(ActionRecord(kind: "agent-hook:claude", path: hookPath, status: status))
+
+                let configPath = Paths.join(root, ".claude/settings.json")
+                let configStatus = try upsertClaudeHooksConfig(at: configPath, command: relativeScript, dryRun: options.dryRun)
+                actions.append(ActionRecord(kind: "agent-hook-config:claude", path: configPath, status: configStatus))
             }
         }
 
@@ -137,6 +149,82 @@ public enum InstallManager {
             detectedAgents: detected,
             actions: actions
         )
+    }
+
+    private static func upsertCursorHooksConfig(at path: String, command: String, dryRun: Bool) throws -> String {
+        let fm = FileManager.default
+        let existed = fm.fileExists(atPath: path)
+        var root: [String: Any]
+        if existed {
+            let text = try String(contentsOfFile: path, encoding: .utf8)
+            root = try parseJSONObject(text, path: path)
+        } else {
+            root = ["version": 1]
+        }
+        if root["version"] == nil { root["version"] = 1 }
+        var hooks = (root["hooks"] as? [String: Any]) ?? [:]
+        var afterFileEdit = (hooks["afterFileEdit"] as? [[String: Any]]) ?? []
+        if afterFileEdit.contains(where: { ($0["command"] as? String) == command }) {
+            return dryRun ? "already configured" : "unchanged"
+        }
+        afterFileEdit.append(["command": command])
+        hooks["afterFileEdit"] = afterFileEdit
+        root["hooks"] = hooks
+        if dryRun { return existed ? "would update" : "would create" }
+        try writeJSONObject(root, to: path)
+        return existed ? "updated" : "created"
+    }
+
+    private static func upsertClaudeHooksConfig(at path: String, command: String, dryRun: Bool) throws -> String {
+        let fm = FileManager.default
+        let existed = fm.fileExists(atPath: path)
+        var root: [String: Any]
+        if existed {
+            let text = try String(contentsOfFile: path, encoding: .utf8)
+            root = try parseJSONObject(text, path: path)
+        } else {
+            root = [:]
+        }
+        var hooks = (root["hooks"] as? [String: Any]) ?? [:]
+        var postToolUse = (hooks["PostToolUse"] as? [[String: Any]]) ?? []
+        let alreadyRegistered = postToolUse.contains { entry in
+            guard let nested = entry["hooks"] as? [[String: Any]] else { return false }
+            return nested.contains { ($0["command"] as? String) == command }
+        }
+        if alreadyRegistered {
+            return dryRun ? "already configured" : "unchanged"
+        }
+        postToolUse.append([
+            "matcher": "Edit|Write|MultiEdit",
+            "hooks": [
+                ["type": "command", "command": command],
+            ],
+        ])
+        hooks["PostToolUse"] = postToolUse
+        root["hooks"] = hooks
+        if dryRun { return existed ? "would update" : "would create" }
+        try writeJSONObject(root, to: path)
+        return existed ? "updated" : "created"
+    }
+
+    private static func parseJSONObject(_ text: String, path: String) throws -> [String: Any] {
+        guard let data = text.data(using: .utf8),
+              let raw = try? JSONSerialization.jsonObject(with: data),
+              let dict = raw as? [String: Any]
+        else {
+            throw DoctorError("Existing hook config at \(path) is not a valid JSON object.")
+        }
+        return dict
+    }
+
+    private static func writeJSONObject(_ object: [String: Any], to path: String) throws {
+        let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        guard var string = String(data: data, encoding: .utf8) else {
+            throw DoctorError("Failed to encode JSON config for \(path).")
+        }
+        if !string.hasSuffix("\n") { string.append("\n") }
+        try FileManager.default.createDirectory(atPath: Paths.parent(path), withIntermediateDirectories: true)
+        try string.write(toFile: path, atomically: true, encoding: .utf8)
     }
 
     private static func writeFile(

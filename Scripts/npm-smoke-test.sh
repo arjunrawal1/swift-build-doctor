@@ -35,6 +35,7 @@ cp -R "$root/npm/$plat_dir/." "$work/stage/plat/"
 cp "$root/README.md" "$work/stage/main/README.md"
 cp "$root/LICENSE" "$work/stage/main/LICENSE"
 cp "$root/LICENSE" "$work/stage/plat/LICENSE"
+cp "$root/THIRD_PARTY_LICENSES.txt" "$work/stage/plat/THIRD_PARTY_LICENSES.txt"
 cp "$binary" "$work/stage/plat/bin/swift-doctor"
 chmod +x "$work/stage/plat/bin/swift-doctor" "$work/stage/main/bin/swift-doctor.js"
 
@@ -42,10 +43,12 @@ chmod +x "$work/stage/plat/bin/swift-doctor" "$work/stage/main/bin/swift-doctor.
 # so `npm install --offline` resolves everything in an isolated clean directory with zero network.
 plat_tgz=$(cd "$work/stage/plat" && npm pack --quiet --pack-destination "$work/tarballs" | tail -n 1)
 plat_files=$(tar -tzf "$work/tarballs/$plat_tgz")
-if ! grep -Fxq "package/LICENSE" <<<"$plat_files"; then
-  echo "error: platform tarball $plat_tgz is missing package/LICENSE" >&2
-  exit 1
-fi
+for required_file in "package/LICENSE" "package/THIRD_PARTY_LICENSES.txt"; do
+  if ! grep -Fxq "$required_file" <<<"$plat_files"; then
+    echo "error: platform tarball $plat_tgz is missing $required_file" >&2
+    exit 1
+  fi
+done
 node -e '
   const fs = require("node:fs");
   const pkgPath = process.argv[1];

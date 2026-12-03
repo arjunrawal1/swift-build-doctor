@@ -1,12 +1,13 @@
 {
   "name": "swift-doctor",
-  "version": "0.1.2",
-  "description": "Fast, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.",
+  "version": "0.2.0",
+  "description": "Your agent writes bad Swift. Offline, zero-build 0–100 health diagnostic CLI for Swift, SwiftUI, and Xcode.",
   "author": "Arjun Rawal",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/arjunrawal1/swift-doctor.git"
+    "url": "git+https://github.com/arjunrawal1/swift-doctor.git",
+    "directory": "npm/swift-doctor"
   },
   "bugs": {
     "url": "https://github.com/arjunrawal1/swift-doctor/issues"
@@ -14,19 +15,21 @@
   "homepage": "https://arjunrawal1.github.io/swift-doctor/",
   "keywords": [
     "swift",
+    "swiftui",
     "xcode",
     "ios",
     "macos",
     "swiftpm",
-    "swiftui",
     "static-analysis",
     "linter",
     "build-time",
     "build-performance",
     "diagnostics",
     "code-quality",
+    "code-review",
     "cli",
-    "agents"
+    "agents",
+    "skill"
   ],
   "bin": {
     "swift-doctor": "bin/swift-doctor.js"
@@ -40,9 +43,9 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "@swift-doctor/darwin": "0.1.2",
-    "@swift-doctor/linux-x64": "0.1.2",
-    "@swift-doctor/linux-arm64": "0.1.2"
+    "@swift-doctor/darwin": "0.2.0",
+    "@swift-doctor/linux-x64": "0.2.0",
+    "@swift-doctor/linux-arm64": "0.2.0"
   },
   "publishConfig": {
     "access": "public"

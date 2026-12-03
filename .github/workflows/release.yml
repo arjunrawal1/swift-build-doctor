@@ -41,7 +41,8 @@ jobs:
           dist/swift-doctor-macos-universal --version | grep -Fx "${TAG#v}"
           mkdir -p release-assets/macos
           cp dist/swift-doctor-macos-universal release-assets/macos/swift-doctor
-          tar -C release-assets/macos -czf release-assets/swift-doctor-macos-universal.tar.gz swift-doctor
+          cp LICENSE THIRD_PARTY_LICENSES.txt release-assets/macos/
+          tar -C release-assets/macos -czf release-assets/swift-doctor-macos-universal.tar.gz swift-doctor LICENSE THIRD_PARTY_LICENSES.txt
           rm -rf release-assets/macos
       - uses: actions/upload-artifact@v4
         with:
@@ -69,8 +70,10 @@ jobs:
           mkdir -p release-assets/x64 release-assets/arm64
           cp dist/swift-doctor-linux-x86_64 release-assets/x64/swift-doctor
           cp dist/swift-doctor-linux-aarch64 release-assets/arm64/swift-doctor
-          tar -C release-assets/x64 -czf release-assets/swift-doctor-linux-x86_64.tar.gz swift-doctor
-          tar -C release-assets/arm64 -czf release-assets/swift-doctor-linux-aarch64.tar.gz swift-doctor
+          cp LICENSE THIRD_PARTY_LICENSES.txt release-assets/x64/
+          cp LICENSE THIRD_PARTY_LICENSES.txt release-assets/arm64/
+          tar -C release-assets/x64 -czf release-assets/swift-doctor-linux-x86_64.tar.gz swift-doctor LICENSE THIRD_PARTY_LICENSES.txt
+          tar -C release-assets/arm64 -czf release-assets/swift-doctor-linux-aarch64.tar.gz swift-doctor LICENSE THIRD_PARTY_LICENSES.txt
           rm -rf release-assets/x64 release-assets/arm64
       - uses: actions/upload-artifact@v4
         with:
@@ -173,6 +176,9 @@ jobs:
           cp README.md npm/swift-doctor/README.md
           for pkg in swift-doctor swift-doctor-darwin swift-doctor-linux-x64 swift-doctor-linux-arm64; do
             cp LICENSE "npm/$pkg/LICENSE"
+          done
+          for pkg in swift-doctor-darwin swift-doctor-linux-x64 swift-doctor-linux-arm64; do
+            cp THIRD_PARTY_LICENSES.txt "npm/$pkg/THIRD_PARTY_LICENSES.txt"
           done
 
           mkdir -p npm/swift-doctor-darwin/bin npm/swift-doctor-linux-x64/bin npm/swift-doctor-linux-arm64/bin
