@@ -38,6 +38,8 @@ jobs:
           swift build --product swift-build-doctor
           "$(swift build --show-bin-path)/swift-build-doctor" --version
           "$(swift build --show-bin-path)/swift-build-doctor" --help
+      - name: Output for the fixtures matches Fixtures/expected
+        run: Scripts/smoke-test.sh "$(swift build --show-bin-path)/swift-build-doctor"
       - name: Vendor/ matches upstream plus patches
         run: Scripts/vendor.sh --check
 
@@ -65,6 +67,10 @@ jobs:
           fi
           env -i dist/swift-build-doctor-linux-x86_64 --version
           env -i dist/swift-build-doctor-linux-x86_64 --help
+      # The unit tests cannot run against musl, so this is where the static executable is
+      # checked: it must print the same as the library does in the tests.
+      - name: Output for the fixtures matches Fixtures/expected
+        run: Scripts/smoke-test.sh dist/swift-build-doctor-linux-x86_64
       # The aarch64 executable cannot run on this runner, so it is only built, and only
       # where a broken cross-build would otherwise go unnoticed.
       - name: Build aarch64
@@ -118,6 +124,8 @@ jobs:
           swift build --product swift-build-doctor
           "$(swift build --show-bin-path)/swift-build-doctor" --version
           "$(swift build --show-bin-path)/swift-build-doctor" --help
+      - name: Output for the fixtures matches Fixtures/expected
+        run: Scripts/smoke-test.sh "$(swift build --show-bin-path)/swift-build-doctor"
       - name: Build the universal executable
         if: github.event_name != 'pull_request'
         run: |

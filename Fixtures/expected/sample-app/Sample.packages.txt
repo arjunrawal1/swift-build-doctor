@@ -1,0 +1,5 @@
+PACKAGE     ORIGIN          VERSION  MODULES  SWIFT FILES  SWIFT LINES  C FILES
+corekit     local-package   -              2            2           62        1
+featurekit  local-package   -              3            4           89        0
+orbit-http  remote-package  2.1.3          3            3          260        0
+tiny-log    remote-package  1.0.4          1            2           78        0

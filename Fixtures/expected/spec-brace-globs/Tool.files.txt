@@ -1,0 +1,3 @@
+project:Tool	Sources/Nested/Kept.swift
+project:Tool	Sources/One.swift
+project:Tool	Sources/Two.m

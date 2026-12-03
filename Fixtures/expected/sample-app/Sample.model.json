@@ -1,0 +1,330 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "tool": {
+    "name": "swift-build-doctor",
+    "version": "0.1.0-dev"
+  },
+  "scope": {
+    "project": {
+      "kind": "xcodegen",
+      "name": "Sample",
+      "path": "project.yml",
+      "files": [
+        "project.yml",
+        "xcodegen/base.yml"
+      ]
+    },
+    "scheme": "Sample",
+    "configuration": "Debug",
+    "targets": [
+      "Sample"
+    ],
+    "modules": 12,
+    "swift_files": 18,
+    "unique_swift_files": 18,
+    "swift_lines": 608,
+    "c_family_files": 2,
+    "files_in_several_modules": 0,
+    "first_party": {
+      "modules": 8,
+      "swift_files": 13,
+      "swift_lines": 270,
+      "c_family_files": 2
+    },
+    "third_party": {
+      "modules": 4,
+      "swift_files": 5,
+      "swift_lines": 338,
+      "c_family_files": 0
+    },
+    "third_party_share_of_swift_lines": 0.5559,
+    "packages": {
+      "local": 2,
+      "remote": 3,
+      "missing": [],
+      "manifests": "evaluated"
+    }
+  },
+  "notes": [],
+  "schemes": [
+    {
+      "name": "Everything",
+      "targets": [
+        "Lint",
+        "Sample",
+        "SampleLite"
+      ]
+    },
+    {
+      "name": "Sample",
+      "targets": [
+        "Sample"
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "identity": "corekit",
+      "origin": "local-package",
+      "version": null,
+      "modules": 2,
+      "swift_files": 2,
+      "swift_lines": 62,
+      "c_family_files": 1
+    },
+    {
+      "identity": "featurekit",
+      "origin": "local-package",
+      "version": null,
+      "modules": 3,
+      "swift_files": 4,
+      "swift_lines": 89,
+      "c_family_files": 0
+    },
+    {
+      "identity": "orbit-http",
+      "origin": "remote-package",
+      "version": "2.1.3",
+      "modules": 3,
+      "swift_files": 3,
+      "swift_lines": 260,
+      "c_family_files": 0
+    },
+    {
+      "identity": "tiny-log",
+      "origin": "remote-package",
+      "version": "1.0.4",
+      "modules": 1,
+      "swift_files": 2,
+      "swift_lines": 78,
+      "c_family_files": 0
+    }
+  ],
+  "modules": [
+    {
+      "id": "project:Sample",
+      "name": "Sample",
+      "package": null,
+      "origin": "project",
+      "kind": "application",
+      "platform": "ios",
+      "swift_files": 5,
+      "swift_lines": 85,
+      "c_family_files": 0,
+      "dependencies": [
+        "project:SampleKit",
+        "project:SampleWidgets",
+        "featurekit:Home",
+        "featurekit:Settings",
+        "orbit-http:OrbitHTTP"
+      ],
+      "unresolved_dependencies": [],
+      "sources": [
+        "App/SampleApp.swift",
+        "App/Screens/DetailScreen.swift",
+        "App/Screens/HomeScreen.swift",
+        "Shared/FullOnly.swift",
+        "Shared/Session.swift"
+      ]
+    },
+    {
+      "id": "project:SampleKit",
+      "name": "SampleKit",
+      "package": null,
+      "origin": "project",
+      "kind": "framework",
+      "platform": "ios",
+      "swift_files": 1,
+      "swift_lines": 25,
+      "c_family_files": 1,
+      "dependencies": [
+        "tiny-log:TinyLog"
+      ],
+      "unresolved_dependencies": [],
+      "sources": [
+        "Kit/Kit.swift",
+        "Kit/Legacy.m"
+      ]
+    },
+    {
+      "id": "project:SampleWidgets",
+      "name": "SampleWidgets",
+      "package": null,
+      "origin": "project",
+      "kind": "app-extension",
+      "platform": "ios",
+      "swift_files": 1,
+      "swift_lines": 9,
+      "c_family_files": 0,
+      "dependencies": [
+        "corekit:CoreKit"
+      ],
+      "unresolved_dependencies": [],
+      "sources": [
+        "Widgets/Widget.swift"
+      ]
+    },
+    {
+      "id": "corekit:CoreKit",
+      "name": "CoreKit",
+      "package": "corekit",
+      "origin": "local-package",
+      "kind": "library",
+      "platform": null,
+      "swift_files": 2,
+      "swift_lines": 62,
+      "c_family_files": 0,
+      "dependencies": [
+        "corekit:CoreKitC",
+        "tiny-log:TinyLog"
+      ],
+      "unresolved_dependencies": [],
+      "sources": [
+        "Packages/CoreKit/Sources/CoreKit/Core.swift",
+        "Packages/CoreKit/Sources/CoreKit/Models/Model.swift"
+      ]
+    },
+    {
+      "id": "corekit:CoreKitC",
+      "name": "CoreKitC",
+      "package": "corekit",
+      "origin": "local-package",
+      "kind": "library",
+      "platform": null,
+      "swift_files": 0,
+      "swift_lines": 0,
+      "c_family_files": 1,
+      "dependencies": [],
+      "unresolved_dependencies": [],
+      "sources": [
+        "Packages/CoreKit/Sources/CoreKitC/corekit.c"
+      ]
+    },
+    {
+      "id": "featurekit:FeatureSupport",
+      "name": "FeatureSupport",
+      "package": "featurekit",
+      "origin": "local-package",
+      "kind": "library",
+      "platform": null,
+      "swift_files": 1,
+      "swift_lines": 11,
+      "c_family_files": 0,
+      "dependencies": [
+        "corekit:CoreKit"
+      ],
+      "unresolved_dependencies": [],
+      "sources": [
+        "Packages/FeatureKit/Sources/FeatureSupport/Support.swift"
+      ]
+    },
+    {
+      "id": "featurekit:Home",
+      "name": "Home",
+      "package": "featurekit",
+      "origin": "local-package",
+      "kind": "library",
+      "platform": null,
+      "swift_files": 2,
+      "swift_lines": 50,
+      "c_family_files": 0,
+      "dependencies": [
+        "featurekit:FeatureSupport",
+        "orbit-http:OrbitHTTP"
+      ],
+      "unresolved_dependencies": [],
+      "sources": [
+        "Packages/FeatureKit/Features/Home/Home.swift",
+        "Packages/FeatureKit/Features/Home/HomeModel.swift"
+      ]
+    },
+    {
+      "id": "featurekit:Settings",
+      "name": "Settings",
+      "package": "featurekit",
+      "origin": "local-package",
+      "kind": "library",
+      "platform": null,
+      "swift_files": 1,
+      "swift_lines": 28,
+      "c_family_files": 0,
+      "dependencies": [
+        "featurekit:FeatureSupport",
+        "orbit-http:OrbitHTTP"
+      ],
+      "unresolved_dependencies": [],
+      "sources": [
+        "Packages/FeatureKit/Features/Settings/Settings.swift"
+      ]
+    },
+    {
+      "id": "orbit-http:OrbitCore",
+      "name": "OrbitCore",
+      "package": "orbit-http",
+      "origin": "remote-package",
+      "kind": "library",
+      "platform": null,
+      "swift_files": 1,
+      "swift_lines": 60,
+      "c_family_files": 0,
+      "dependencies": [],
+      "unresolved_dependencies": [],
+      "sources": [
+        "SourcePackages/checkouts/orbit-http/Sources/OrbitCore/Core.swift"
+      ]
+    },
+    {
+      "id": "orbit-http:OrbitCrypto",
+      "name": "OrbitCrypto",
+      "package": "orbit-http",
+      "origin": "remote-package",
+      "kind": "binary",
+      "platform": null,
+      "swift_files": 0,
+      "swift_lines": 0,
+      "c_family_files": 0,
+      "dependencies": [],
+      "unresolved_dependencies": [],
+      "sources": []
+    },
+    {
+      "id": "orbit-http:OrbitHTTP",
+      "name": "OrbitHTTP",
+      "package": "orbit-http",
+      "origin": "remote-package",
+      "kind": "library",
+      "platform": null,
+      "swift_files": 2,
+      "swift_lines": 200,
+      "c_family_files": 0,
+      "dependencies": [
+        "orbit-http:OrbitCore",
+        "orbit-http:OrbitCrypto",
+        "tiny-log:TinyLog"
+      ],
+      "unresolved_dependencies": [],
+      "sources": [
+        "SourcePackages/checkouts/orbit-http/Sources/OrbitHTTP/Client.swift",
+        "SourcePackages/checkouts/orbit-http/Sources/OrbitHTTP/Request.swift"
+      ]
+    },
+    {
+      "id": "tiny-log:TinyLog",
+      "name": "TinyLog",
+      "package": "tiny-log",
+      "origin": "remote-package",
+      "kind": "library",
+      "platform": null,
+      "swift_files": 2,
+      "swift_lines": 78,
+      "c_family_files": 0,
+      "dependencies": [],
+      "unresolved_dependencies": [],
+      "sources": [
+        "SourcePackages/checkouts/tiny-log/Log/Core/Sink.swift",
+        "SourcePackages/checkouts/tiny-log/Log/Log.swift"
+      ]
+    }
+  ]
+}
