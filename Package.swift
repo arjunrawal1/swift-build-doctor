@@ -1,0 +1,41 @@
+// swift-tools-version:6.0
+import PackageDescription
+
+let package = Package(
+    name: "swift-build-doctor",
+    platforms: [.macOS(.v14)],
+    products: [
+        .executable(name: "swift-build-doctor", targets: ["swift-build-doctor"]),
+        .library(name: "DoctorCore", targets: ["DoctorCore"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
+        .package(url: "https://github.com/tuist/XcodeProj.git", exact: "9.17.8"),
+        // Patched copies; see Vendor/README.md.
+        .package(path: "Vendor/XcodeGen"),
+        .package(path: "Vendor/PathKit"),
+    ],
+    targets: [
+        .executableTarget(
+            name: "swift-build-doctor",
+            dependencies: [
+                "DoctorCore",
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            ],
+            path: "Sources/CLI"
+        ),
+        .target(
+            name: "DoctorCore",
+            dependencies: [
+                .product(name: "XcodeProj", package: "XcodeProj"),
+                .product(name: "ProjectSpec", package: "XcodeGen"),
+                .product(name: "XcodeGenKit", package: "XcodeGen"),
+                .product(name: "PathKit", package: "PathKit"),
+            ]
+        ),
+        .testTarget(
+            name: "DoctorCoreTests",
+            dependencies: ["DoctorCore"]
+        ),
+    ]
+)
