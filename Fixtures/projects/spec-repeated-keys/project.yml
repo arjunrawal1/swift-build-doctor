@@ -1,0 +1,22 @@
+# A spec that repeats keys inside one mapping. The released `xcodegen` binary
+# accepts this and keeps the last value of each repeated key.
+name: RepeatedKeys
+options:
+  bundleIdPrefix: com.example.first
+  deploymentTarget:
+    iOS: "16.0"
+  bundleIdPrefix: com.example.last
+targets:
+  App:
+    type: application
+    platform: iOS
+    sources:
+      - path: Missing
+    settings:
+      base:
+        PRODUCT_NAME: First
+    sources:
+      - path: App
+    settings:
+      base:
+        PRODUCT_NAME: Last

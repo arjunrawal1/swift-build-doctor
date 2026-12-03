@@ -1,0 +1,12 @@
+# Source includes and excludes that use `{a,b}` alternatives.
+name: BraceGlobs
+targets:
+  Tool:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Sources
+        includes:
+          - "**/*.{swift,m}"
+        excludes:
+          - "Nested/{Skipped,Ignored}.swift"
