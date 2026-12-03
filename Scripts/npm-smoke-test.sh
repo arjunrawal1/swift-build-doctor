@@ -32,12 +32,20 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/stage/main" "$work/stage/plat/bin" "$work/tarballs" "$work/install"
 cp -R "$root/npm/swift-doctor/." "$work/stage/main/"
 cp -R "$root/npm/$plat_dir/." "$work/stage/plat/"
+cp "$root/README.md" "$work/stage/main/README.md"
+cp "$root/LICENSE" "$work/stage/main/LICENSE"
+cp "$root/LICENSE" "$work/stage/plat/LICENSE"
 cp "$binary" "$work/stage/plat/bin/swift-doctor"
 chmod +x "$work/stage/plat/bin/swift-doctor" "$work/stage/main/bin/swift-doctor.js"
 
 # Pack platform package first, then point main package optionalDependencies at the local tarball
 # so `npm install --offline` resolves everything in an isolated clean directory with zero network.
 plat_tgz=$(cd "$work/stage/plat" && npm pack --quiet --pack-destination "$work/tarballs" | tail -n 1)
+plat_files=$(tar -tzf "$work/tarballs/$plat_tgz")
+if ! grep -Fxq "package/LICENSE" <<<"$plat_files"; then
+  echo "error: platform tarball $plat_tgz is missing package/LICENSE" >&2
+  exit 1
+fi
 node -e '
   const fs = require("node:fs");
   const pkgPath = process.argv[1];
@@ -49,6 +57,14 @@ node -e '
 ' "$work/stage/main/package.json" "$plat_pkg" "$work/tarballs/$plat_tgz"
 
 main_tgz=$(cd "$work/stage/main" && npm pack --quiet --pack-destination "$work/tarballs" | tail -n 1)
+main_files=$(tar -tzf "$work/tarballs/$main_tgz")
+for required_file in "package/README.md" "package/LICENSE" "package/bin/swift-doctor.js"; do
+  if ! grep -Fxq "$required_file" <<<"$main_files"; then
+    echo "error: main tarball $main_tgz is missing $required_file" >&2
+    exit 1
+  fi
+done
+echo "ok    packed swift-doctor tarball includes README.md and LICENSE"
 
 cd "$work/install"
 cat > package.json <<'JSON'

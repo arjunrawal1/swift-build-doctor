@@ -1,21 +1,21 @@
 class SwiftDoctor < Formula
   desc "Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode"
-  homepage "https://github.com/arjunrawal1/swift-doctor"
-  version "0.1.0"
+  homepage "https://arjunrawal1.github.io/swift-doctor/"
+  version "0.1.1"
   license "MIT"
 
   on_macos do
-    url "https://github.com/arjunrawal1/swift-doctor/releases/download/v0.1.0/swift-doctor-macos-universal.tar.gz"
-    sha256 "PLACEHOLDER_MACOS_UNIVERSAL_SHA256"
+    url "https://github.com/arjunrawal1/swift-doctor/releases/download/v0.1.1/swift-doctor-macos-universal.tar.gz"
+    sha256 "c58b820392b47d276e059152e8c7d18d8569131ce97c4f1f9612072ecde19ac4"
   end
 
   on_linux do
     if Hardware::CPU.intel?
-      url "https://github.com/arjunrawal1/swift-doctor/releases/download/v0.1.0/swift-doctor-linux-x86_64.tar.gz"
-      sha256 "PLACEHOLDER_LINUX_X86_64_SHA256"
+      url "https://github.com/arjunrawal1/swift-doctor/releases/download/v0.1.1/swift-doctor-linux-x86_64.tar.gz"
+      sha256 "db06eeb78e3d17a5166125cf43d8d8fb3ec3c2201c65b3a222b1d68efdc71fa5"
     elsif Hardware::CPU.arm?
-      url "https://github.com/arjunrawal1/swift-doctor/releases/download/v0.1.0/swift-doctor-linux-aarch64.tar.gz"
-      sha256 "PLACEHOLDER_LINUX_AARCH64_SHA256"
+      url "https://github.com/arjunrawal1/swift-doctor/releases/download/v0.1.1/swift-doctor-linux-aarch64.tar.gz"
+      sha256 "db5e822d72696cee16e76106eb8690c062ce576d6b6dd633972a35078b7c77b7"
     end
   end
 

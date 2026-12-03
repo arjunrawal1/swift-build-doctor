@@ -1,0 +1,30 @@
+{
+  "name": "swift-doctor",
+  "displayName": "Swift Doctor",
+  "version": "0.1.2",
+  "description": "Diagnose and fix Swift and Xcode build, performance, correctness, architecture, security, and accessibility issues offline with swift-doctor.",
+  "author": {
+    "name": "Arjun Rawal"
+  },
+  "homepage": "https://arjunrawal1.github.io/swift-doctor/",
+  "repository": "https://github.com/arjunrawal1/swift-doctor",
+  "keywords": [
+    "swift",
+    "xcode",
+    "ios",
+    "macos",
+    "swiftui",
+    "swiftpm",
+    "static-analysis",
+    "build-performance",
+    "security",
+    "accessibility"
+  ],
+  "category": "developer-tools",
+  "tags": [
+    "swift",
+    "xcode",
+    "linting",
+    "code-review"
+  ]
+}

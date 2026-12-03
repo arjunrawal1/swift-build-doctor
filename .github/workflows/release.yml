@@ -1,14 +1,15 @@
 name: Release
 
-# Strictly manual or version-tag triggered; never runs automatically on pushes to main.
+# Strictly manual or semver-tag triggered; never runs automatically on pushes to main
+# or on floating major tags like v0 / v1.
 on:
   push:
     tags:
-      - 'v*'
+      - 'v*.*.*'
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag (e.g. v0.1.0)
+        description: Release tag (e.g. v0.1.2)
         required: true
         type: string
       publish_npm:
@@ -87,6 +88,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -139,6 +142,16 @@ jobs:
             --title "swift-doctor ${{ steps.meta.outputs.tag }}" \
             --generate-notes
 
+      - name: Update floating GitHub Action tags (v0 and v1)
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          TARGET_SHA=$(git rev-parse "${TAG}^{commit}" 2>/dev/null || git rev-parse HEAD)
+          git config user.name "Arjun Rawal"
+          git config user.email "207747598+arjunrawal1@users.noreply.github.com"
+          git -c tag.gpgSign=false tag -fa v0 "$TARGET_SHA" -m "swift-doctor ${TAG}"
+          git -c tag.gpgSign=false tag -fa v1 "$TARGET_SHA" -m "swift-doctor ${TAG}"
+          git push --force origin refs/tags/v0 refs/tags/v1
+
       - name: Publish npm packages with OIDC Trusted Publishing
         if: (github.event_name == 'workflow_dispatch' && inputs.publish_npm == true) || (github.event_name == 'push' && vars.ENABLE_NPM_PUBLISH == 'true')
         run: |
@@ -155,6 +168,11 @@ jobs:
               }
               fs.writeFileSync(p, JSON.stringify(d, null, 2) + "\n");
             ' "npm/$pkg/package.json" "$VERSION"
+          done
+
+          cp README.md npm/swift-doctor/README.md
+          for pkg in swift-doctor swift-doctor-darwin swift-doctor-linux-x64 swift-doctor-linux-arm64; do
+            cp LICENSE "npm/$pkg/LICENSE"
           done
 
           mkdir -p npm/swift-doctor-darwin/bin npm/swift-doctor-linux-x64/bin npm/swift-doctor-linux-arm64/bin

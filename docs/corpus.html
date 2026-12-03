@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Open-Source Corpus — swift-doctor</title>
+  <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:title" content="Open-Source Corpus — swift-doctor">
+  <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:type" content="website">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -18,13 +22,14 @@
           <a href="configuration.html">Config</a>
           <a href="ci.html">CI Action</a>
           <a href="corpus.html" class="active">Corpus</a>
+          <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
       </nav>
     </div>
   </header>
   <main class="container content">
     <h1>Open-Source Corpus Scores</h1>
 <p>Pinned open-source Swift repositories measured with <code>swift-doctor</code> on Linux x86_64 (static musl binary, warm cache):</p>
-<table>
+<div class="table-wrap"><table>
   <thead>
     <tr>
       <th>Repository</th><th>Commit</th><th>Layout</th><th>Swift Files</th><th>Warm</th>
@@ -103,13 +108,13 @@
   <td>73</td>
 </tr>
   </tbody>
-</table>
+</table></div>
 <p>Headless packages without SwiftUI or UIKit targets (<code>swift-argument-parser</code>, <code>Alamofire</code>) automatically mark <code>Accessibility</code> as <code>n/a</code> and re-normalize weights across the remaining five pillars.</p>
   </main>
   <footer class="site-footer">
     <div class="container">
       <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-      <span> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
     </div>
   </footer>
 </body>

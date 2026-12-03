@@ -1,11 +1,15 @@
 {
   "name": "swift-doctor",
-  "version": "0.1.0",
-  "description": "Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.",
+  "version": "0.1.2",
+  "description": "Fast, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.",
+  "author": "Arjun Rawal",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/arjunrawal1/swift-doctor.git"
+    "url": "git+https://github.com/arjunrawal1/swift-doctor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/arjunrawal1/swift-doctor/issues"
   },
   "homepage": "https://arjunrawal1.github.io/swift-doctor/",
   "keywords": [
@@ -15,23 +19,30 @@
     "macos",
     "swiftpm",
     "swiftui",
+    "static-analysis",
     "linter",
     "build-time",
-    "diagnostics"
+    "build-performance",
+    "diagnostics",
+    "code-quality",
+    "cli",
+    "agents"
   ],
   "bin": {
     "swift-doctor": "bin/swift-doctor.js"
   },
   "files": [
-    "bin/swift-doctor.js"
+    "bin/swift-doctor.js",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=18"
   },
   "optionalDependencies": {
-    "@swift-doctor/darwin": "0.1.0",
-    "@swift-doctor/linux-x64": "0.1.0",
-    "@swift-doctor/linux-arm64": "0.1.0"
+    "@swift-doctor/darwin": "0.1.2",
+    "@swift-doctor/linux-x64": "0.1.2",
+    "@swift-doctor/linux-arm64": "0.1.2"
   },
   "publishConfig": {
     "access": "public"

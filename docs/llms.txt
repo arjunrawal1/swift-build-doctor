@@ -3,13 +3,13 @@
 > Local, offline-by-default Swift and Xcode codebase health diagnostic CLI (6 pillars, 54 rules, unified 0-100 score, deterministic camelCase JSON).
 
 ## Quick Start
+- Run via npx: `npx -y swift-doctor@latest`
 - Install via Homebrew: `brew install arjunrawal1/tap/swift-doctor`
-- Run via npx: `npx swift-doctor@latest`
 - JSON report: `swift-doctor --json --blocking none`
-- Inspect finding with code frame: `swift-doctor why <file:line | finding-id>`
+- Inspect finding with code frame: `swift-doctor why 1` or `swift-doctor why <file:line>`
 - Diff-scoped scan: `swift-doctor --scope lines --blocking none` or `swift-doctor --staged`
-- Install coding-agent skill: `swift-doctor install --yes`
-- Install GitHub Actions CI: `swift-doctor ci install`
+- Install coding-agent skill (Cursor, Claude Code, Codex): `npx -y swift-doctor@latest install --yes`
+- Install GitHub Actions CI: `npx -y swift-doctor@latest ci install`
 
 ## Documentation Pages
 - Overview: https://arjunrawal1.github.io/swift-doctor/index.html

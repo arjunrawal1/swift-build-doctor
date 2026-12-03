@@ -244,8 +244,8 @@ public enum TerminalReport {
         if !options.verbose && visibleAll.count > options.maxFindings {
             nextCommands.append("swift-doctor --verbose")
         }
-        if let first = visibleAll.first {
-            nextCommands.append("swift-doctor why \(first.finding.id)")
+        if visibleAll.first != nil {
+            nextCommands.append("swift-doctor why 1")
         }
         nextCommands.append("swift-doctor rules list")
         nextCommands.append("swift-doctor --json")

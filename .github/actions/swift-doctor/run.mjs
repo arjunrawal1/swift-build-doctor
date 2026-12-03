@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 const STICKY_MARKER = "<!-- swift-doctor-summary -->";
+const REVIEW_MARKER = "<!-- swift-doctor-review -->";
 
 function env(name, fallback = "") {
   return process.env[name] ?? fallback;
@@ -19,6 +20,23 @@ function appendOutput(key, value) {
   const outputPath = process.env.GITHUB_OUTPUT;
   if (!outputPath) return;
   fs.appendFileSync(outputPath, `${key}=${value ?? ""}\n`, "utf8");
+}
+
+function writeStepSummary(markdown) {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryPath || !markdown) return;
+  try {
+    fs.appendFileSync(summaryPath, markdown + "\n", "utf8");
+  } catch (err) {
+    console.warn(`warning: failed to write GITHUB_STEP_SUMMARY: ${err.message}`);
+  }
+}
+
+function ensureBaseCommitFetched(dir, baseSha) {
+  if (!baseSha) return;
+  const check = spawnSync("git", ["-C", dir, "cat-file", "-e", `${baseSha}^{commit}`], { stdio: "ignore" });
+  if (check.status === 0) return;
+  spawnSync("git", ["-C", dir, "fetch", "--no-tags", "--depth=1", "origin", baseSha], { stdio: "ignore" });
 }
 
 function buildCliArgs(reportPath, eventPayload) {
@@ -37,7 +55,10 @@ function buildCliArgs(reportPath, eventPayload) {
   if (isPR && (scope === "files" || scope === "lines")) {
     args.push("--scope", scope);
     const baseRef = env("INPUT_BASE").trim() || (eventPayload?.pull_request?.base?.sha ?? "");
-    if (baseRef) args.push("--base", baseRef);
+    if (baseRef) {
+      ensureBaseCommitFetched(dir, baseRef);
+      args.push("--base", baseRef);
+    }
   }
   return args;
 }
@@ -123,34 +144,90 @@ async function upsertStickyComment(apiBase, repo, prNumber, token, body) {
   }
 }
 
-async function postInlineReviewComments(apiBase, repo, prNumber, commitSha, token, diagnostics) {
-  const fileFindings = diagnostics.filter((d) => d.scopeKind === "file-level" && d.filePath && typeof d.line === "number");
-  if (fileFindings.length === 0) return;
+function parseCommentableLines(files) {
+  const byFile = new Map();
+  for (const file of files) {
+    if (!file || !file.filename || !file.patch) continue;
+    const lines = new Set();
+    let newLine = 0;
+    for (const patchLine of file.patch.split("\n")) {
+      const hunk = patchLine.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      if (hunk) {
+        newLine = Number(hunk[1]);
+        continue;
+      }
+      if (patchLine.startsWith("+") || patchLine.startsWith(" ")) {
+        lines.add(newLine);
+        newLine += 1;
+      }
+    }
+    byFile.set(file.filename, lines);
+  }
+  return byFile;
+}
 
+async function postInlineReviewComments(apiBase, repo, prNumber, commitSha, token, diagnostics, directoryInput) {
+  const files = await githubRequest(`${apiBase}/repos/${repo}/pulls/${prNumber}/files?per_page=100`, token).catch(() => []);
+  const commentableByFile = parseCommentableLines(Array.isArray(files) ? files : []);
+  const dirPrefix = String(directoryInput || ".").replace(/^\.\/?/, "").replace(/\/$/, "");
+
+  const resolveRepoPath = (filePath) => {
+    const norm = String(filePath || "").replace(/\\/g, "/").replace(/^\.\//, "");
+    if (commentableByFile.has(norm)) return norm;
+    const prefixed = dirPrefix ? `${dirPrefix}/${norm}` : norm;
+    if (commentableByFile.has(prefixed)) return prefixed;
+    return null;
+  };
+
+  const fileFindings = diagnostics.filter((d) => d.scopeKind === "file-level" && d.filePath && typeof d.line === "number" && d.line > 0);
+  const seen = new Set();
+  const batchComments = [];
+  for (const d of fileFindings) {
+    const repoPath = resolveRepoPath(d.filePath);
+    if (!repoPath) continue;
+    const allowedLines = commentableByFile.get(repoPath);
+    if (!allowedLines || !allowedLines.has(d.line)) continue;
+    const dedupeKey = `${repoPath}:${d.line}:${d.rule}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    const docsUrl = `https://arjunrawal1.github.io/swift-doctor/rules/${d.rule}.html`;
+    const fixText = d.fix?.summary ?? d.help ?? "";
+    const fixSection = fixText ? `\n\n**Fix:** ${fixText}` : "";
+    batchComments.push({
+      path: repoPath,
+      line: d.line,
+      side: "RIGHT",
+      body: `${REVIEW_MARKER}\n**swift-doctor** (\`${d.rule}\`, ${d.severity}): ${d.title}\n\n${d.message}${fixSection}\n\n[Rule docs](${docsUrl})`,
+    });
+  }
+
+  // Capture prior swift-doctor review comments so we clear stale ones after posting (or on clean scan).
   const existing = await githubRequest(`${apiBase}/repos/${repo}/pulls/${prNumber}/comments?per_page=100`, token).catch(() => []);
-  const existingKeys = new Set(
-    (Array.isArray(existing) ? existing : []).map((c) => `${c.path}:${c.line}:${c.body?.slice(0, 60) ?? ""}`)
-  );
+  const priorIds = (Array.isArray(existing) ? existing : [])
+    .filter((c) => typeof c.body === "string" && (c.body.includes(REVIEW_MARKER) || c.body.startsWith("**swift-doctor** (")))
+    .map((c) => c.id);
 
-  for (const d of fileFindings.slice(0, 20)) {
-    const body = `**swift-doctor** (\`${d.rule}\`, ${d.severity}): ${d.title}\n\n${d.message}\n\n**Fix:** ${d.fix?.summary ?? d.help ?? ""}`;
-    const key = `${d.filePath}:${d.line}:${body.slice(0, 60)}`;
-    if (existingKeys.has(key)) continue;
+  // If findings exist but none mapped onto diff hunks, preserve prior feedback rather than wiping it.
+  if (batchComments.length === 0 && fileFindings.length > 0) return;
+
+  if (batchComments.length > 0) {
+    await githubRequest(`${apiBase}/repos/${repo}/pulls/${prNumber}/reviews`, token, "POST", {
+      commit_id: commitSha,
+      event: "COMMENT",
+      comments: batchComments.slice(0, 30),
+    });
+  }
+
+  for (const id of priorIds) {
     try {
-      await githubRequest(`${apiBase}/repos/${repo}/pulls/${prNumber}/comments`, token, "POST", {
-        body,
-        commit_id: commitSha,
-        path: d.filePath,
-        line: d.line,
-        side: "RIGHT",
-      });
+      await githubRequest(`${apiBase}/repos/${repo}/pulls/comments/${id}`, token, "DELETE");
     } catch {
-      // Line may fall outside the PR diff hunk; ignore gracefully.
+      // Ignore already-deleted or inaccessible review comments.
     }
   }
 }
 
-async function postCommitStatus(apiBase, repo, sha, token, report, cliExitCode) {
+async function postCommitStatus(apiBase, repo, sha, token, report, cliExitCode, runUrl) {
   const score = report.summary?.score;
   const label = report.summary?.scoreLabel;
   const errors = report.summary?.errorCount ?? 0;
@@ -160,11 +237,13 @@ async function postCommitStatus(apiBase, repo, sha, token, report, cliExitCode) 
     typeof score === "number"
       ? `Score ${score}/100 (${label}) — ${errors} errors, ${warnings} warnings`
       : `${errors} errors, ${warnings} warnings (${report.mode ?? "diff"} scan)`;
-  await githubRequest(`${apiBase}/repos/${repo}/statuses/${sha}`, token, "POST", {
+  const payload = {
     state,
     context: "swift-doctor",
     description: description.slice(0, 140),
-  });
+  };
+  if (runUrl) payload.target_url = runUrl;
+  await githubRequest(`${apiBase}/repos/${repo}/statuses/${sha}`, token, "POST", payload);
 }
 
 async function main() {
@@ -207,30 +286,36 @@ async function main() {
     appendOutput("warning-count", report.summary?.warningCount ?? 0);
     appendOutput("report-path", reportPath);
 
+    const summaryMarkdown = formatSummaryMarkdown(report);
+    writeStepSummary(summaryMarkdown);
+
     const token = env("GITHUB_TOKEN");
     const repo = env("GITHUB_REPOSITORY");
     const apiBase = env("GITHUB_API_URL", "https://api.github.com");
+    const serverUrl = env("GITHUB_SERVER_URL", "https://github.com");
+    const runId = env("GITHUB_RUN_ID");
+    const runUrl = repo && runId ? `${serverUrl}/${repo}/actions/runs/${runId}` : "";
     const prNumber = eventPayload?.pull_request?.number;
     const sha = eventPayload?.pull_request?.head?.sha || env("GITHUB_SHA");
 
     if (token && repo) {
       if (prNumber && isTrue(env("INPUT_COMMENT", "true"))) {
         try {
-          await upsertStickyComment(apiBase, repo, prNumber, token, formatSummaryMarkdown(report));
+          await upsertStickyComment(apiBase, repo, prNumber, token, summaryMarkdown);
         } catch (err) {
           console.warn(`warning: failed to post PR comment: ${err.message}`);
         }
       }
       if (prNumber && sha && isTrue(env("INPUT_REVIEW_COMMENTS", "true"))) {
         try {
-          await postInlineReviewComments(apiBase, repo, prNumber, sha, token, report.diagnostics ?? []);
+          await postInlineReviewComments(apiBase, repo, prNumber, sha, token, report.diagnostics ?? [], env("INPUT_DIRECTORY", "."));
         } catch (err) {
           console.warn(`warning: failed to post inline review comments: ${err.message}`);
         }
       }
       if (sha && isTrue(env("INPUT_COMMIT_STATUS", "true"))) {
         try {
-          await postCommitStatus(apiBase, repo, sha, token, report, run.status ?? 0);
+          await postCommitStatus(apiBase, repo, sha, token, report, run.status ?? 0, runUrl);
         } catch (err) {
           console.warn(`warning: failed to update commit status: ${err.message}`);
         }

@@ -146,7 +146,7 @@ struct CICommand: ParsableCommand {
             abstract: "Upgrade the pinned swift-doctor GitHub Action major version in `.github/workflows/swift-doctor.yml`."
         )
 
-        @Option(name: .long, help: "Target Action version ref (default: v1).")
+        @Option(name: .long, help: "Target Action version ref (default: v0).")
         var targetVersion: String = CIWorkflowManager.defaultActionVersion
 
         @Option(name: .long, help: ArgumentHelp("Target repository directory (defaults to current directory).", valueName: "dir"))

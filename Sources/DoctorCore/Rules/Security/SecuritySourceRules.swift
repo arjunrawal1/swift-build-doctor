@@ -698,6 +698,7 @@ public struct UnsafeWebViewOrTLSRule: SourceRule {
         override func visit(_ node: StringLiteralExprSyntax) -> SyntaxVisitorContinueKind {
             guard let literal = ASTHelpers.simpleStringLiteral(ExprSyntax(node)),
                   literal.lowercased().hasPrefix("javascript:"),
+                  literal.count > "javascript:".count,
                   !ASTHelpers.isInsidePreview(node)
             else {
                 return .visitChildren

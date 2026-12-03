@@ -1,15 +1,32 @@
 {
   "name": "@swift-doctor/linux-x64",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Prebuilt statically linked Linux x86_64 native binary for swift-doctor.",
+  "author": "Arjun Rawal",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/arjunrawal1/swift-doctor.git"
+    "url": "git+https://github.com/arjunrawal1/swift-doctor.git"
   },
+  "bugs": {
+    "url": "https://github.com/arjunrawal1/swift-doctor/issues"
+  },
+  "homepage": "https://arjunrawal1.github.io/swift-doctor/",
+  "keywords": [
+    "swift",
+    "xcode",
+    "ios",
+    "macos",
+    "diagnostics",
+    "linter",
+    "cli"
+  ],
   "os": ["linux"],
   "cpu": ["x64"],
-  "files": ["bin/swift-doctor"],
+  "files": [
+    "bin/swift-doctor",
+    "LICENSE"
+  ],
   "publishConfig": {
     "access": "public"
   }

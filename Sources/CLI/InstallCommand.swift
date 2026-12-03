@@ -7,11 +7,10 @@ struct InstallCommand: ParsableCommand {
         commandName: "install",
         abstract: "Install the self-contained coding-agent skill, optional hooks, and CI workflow.",
         discussion: """
-        Writes a self-contained swift-doctor skill for Cursor and/or Claude Code with zero network downloads.
-        Optionally installs agent verification hooks, a staged git pre-commit hook, and the GitHub Actions CI workflow.
+        Writes a self-contained swift-doctor skill for Cursor, Claude Code, and Codex (.agents/skills) with zero network downloads. Optionally installs agent verification hooks, a staged git pre-commit hook, and the GitHub Actions CI workflow.
 
         Examples:
-          swift-doctor install
+          swift-doctor install --yes
           swift-doctor install --yes --agent-hooks --staged-hook --ci
           swift-doctor install --dry-run --cwd ./MyApp
         """
@@ -44,6 +43,17 @@ struct InstallCommand: ParsableCommand {
     func run() throws {
         let dir = Paths.absolute(cwd ?? ".")
         do {
+            if !yes && !dryRun && !json && isatty(STDIN_FILENO) == 1 && isatty(STDERR_FILENO) == 1 {
+                var stderr = StandardError()
+                print("Install swift-doctor coding-agent skill in \(dir)? [Y/n] ", terminator: "", to: &stderr)
+                if let answer = readLine()?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                   !answer.isEmpty && answer != "y" && answer != "yes"
+                {
+                    print("Cancelled.", to: &stderr)
+                    return
+                }
+            }
+
             let result = try InstallManager.run(InstallManager.Options(
                 directory: dir,
                 dryRun: dryRun,

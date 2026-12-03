@@ -55,14 +55,18 @@ public enum InstallManager {
 
         let hasCursor = Paths.isDirectory(Paths.join(root, ".cursor"))
         let hasClaude = Paths.isDirectory(Paths.join(root, ".claude"))
+        let hasAgents = Paths.isDirectory(Paths.join(root, ".agents"))
 
         var detected = [String]()
         if hasCursor { detected.append("cursor") }
         if hasClaude { detected.append("claude") }
+        if hasAgents { detected.append("agents") }
 
-        // If neither `.cursor` nor `.claude` exists yet, install both so either agent discovers the skill immediately.
-        let installCursor = hasCursor || !hasClaude
-        let installClaude = hasClaude || !hasCursor
+        // If no agent config directory exists yet, install for Cursor, Claude Code, and Codex (.agents) so any agent discovers the skill immediately.
+        let noneDetected = !hasCursor && !hasClaude && !hasAgents
+        let installCursor = hasCursor || noneDetected
+        let installClaude = hasClaude || noneDetected
+        let installAgents = hasAgents || noneDetected
 
         var actions = [ActionRecord]()
 
@@ -76,6 +80,12 @@ public enum InstallManager {
             let path = Paths.join(root, AgentSkillContent.relativeClaudePath)
             let status = try writeFile(AgentSkillContent.markdown, to: path, dryRun: options.dryRun)
             actions.append(ActionRecord(kind: "skill:claude", path: path, status: status))
+        }
+
+        if installAgents {
+            let path = Paths.join(root, AgentSkillContent.relativeAgentsPath)
+            let status = try writeFile(AgentSkillContent.markdown, to: path, dryRun: options.dryRun)
+            actions.append(ActionRecord(kind: "skill:agents", path: path, status: status))
         }
 
         if options.agentHooks {

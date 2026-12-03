@@ -29,7 +29,7 @@ import TestSupport
             installCI: true
         ))
         #expect(dry.dryRun == true)
-        #expect(dry.actions.count == 6)
+        #expect(dry.actions.count == 7)
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(".cursor/skills/swift-doctor/SKILL.md").path))
 
         // Real run writes all artifacts cleanly and idempotently.
@@ -40,11 +40,13 @@ import TestSupport
             preCommitHook: true,
             installCI: true
         ))
-        #expect(result.actions.count == 6)
+        #expect(result.actions.count == 7)
 
         let cursorSkill = try String(contentsOf: dir.appendingPathComponent(".cursor/skills/swift-doctor/SKILL.md"), encoding: .utf8)
         let claudeSkill = try String(contentsOf: dir.appendingPathComponent(".claude/skills/swift-doctor/SKILL.md"), encoding: .utf8)
+        let agentsSkill = try String(contentsOf: dir.appendingPathComponent(".agents/skills/swift-doctor/SKILL.md"), encoding: .utf8)
         #expect(cursorSkill == claudeSkill)
+        #expect(cursorSkill == agentsSkill)
         #expect(cursorSkill.contains("swift-doctor --json"))
         #expect(cursorSkill.contains("swift-doctor why"))
 
@@ -52,7 +54,7 @@ import TestSupport
         #expect(preCommit.contains("swift-doctor --staged"))
 
         let workflow = try String(contentsOf: dir.appendingPathComponent(".github/workflows/swift-doctor.yml"), encoding: .utf8)
-        #expect(workflow.contains("arjunrawal1/swift-doctor@v1"))
+        #expect(workflow.contains("arjunrawal1/swift-doctor@v0"))
         #expect(workflow.contains("blocking: none"))
 
         // Second run is idempotent on pre-commit hook (no duplicate marker blocks).
@@ -127,6 +129,23 @@ import TestSupport
         #expect(corpusHTML.contains("kickstarter/ios-oss"))
         #expect(corpusHTML.contains("wikimedia/wikipedia-ios"))
         #expect(corpusHTML.contains("Dimillian/IceCubesApp"))
+        #expect(corpusHTML.contains("class=\"table-wrap\""))
+        #expect(corpusHTML.contains("https://github.com/arjunrawal1/swift-doctor"))
+    }
+
+    // MARK: - 3b. Terminal Next footer and project name resolution
+
+    @Test func terminalReportUsesConciseWhyRankAndProjectName() throws {
+        try #require(TestEnvironment.swiftPath != nil)
+        let model = try ModelLoader.load(TestEnvironment.options(fixture: "build-issues"))
+        let engine = AnalysisEngine(registry: .default)
+        let report = try engine.analyze(model: model, schemes: ["Harbor"], configuration: "Debug")
+        #expect(report.projectName == model.project.name)
+
+        let rendered = TerminalReport.render(report, options: TerminalReport.Options(color: false))
+        #expect(rendered.contains("Next: "))
+        #expect(rendered.contains("swift-doctor why 1"))
+        #expect(!rendered.contains("swift-doctor why build/third-party-source::"))
     }
 
     // MARK: - 4. CLI install / setup / ci & Homebrew formula renderer

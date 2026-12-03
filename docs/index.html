@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Overview — swift-doctor</title>
+  <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:title" content="Overview — swift-doctor">
+  <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:type" content="website">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -18,19 +22,20 @@
           <a href="configuration.html">Config</a>
           <a href="ci.html">CI Action</a>
           <a href="corpus.html">Corpus</a>
+          <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
       </nav>
     </div>
   </header>
   <main class="container content">
     <h1>swift-doctor</h1>
 <p class="lead">A fast, offline-by-default diagnostic CLI that scores Swift and Xcode codebases from 0 to 100 across six outcome-driven pillars — with zero build required and zero telemetry.</p>
-<pre><code># Homebrew
-brew install arjunrawal1/tap/swift-doctor
+<pre><code># Run directly via npx (prebuilt native binary, no install script)
+npx -y swift-doctor@latest
 
-# npm / npx (prebuilt native binary, no install script)
-npx swift-doctor@latest</code></pre>
+# Or install via Homebrew (macOS universal &amp; Linux x86_64/arm64)
+brew install arjunrawal1/tap/swift-doctor</code></pre>
 <h2>Six Pillars, 54 Starter Rules</h2>
-<table>
+<div class="table-wrap"><table>
   <thead><tr><th>Pillar</th><th>Namespace</th><th>Weight</th><th>Rules</th></tr></thead>
   <tbody>
     <tr><td><strong>Build</strong></td><td><code>build/*</code></td><td>20%</td><td>11</td></tr>
@@ -40,7 +45,7 @@ npx swift-doctor@latest</code></pre>
 <tr><td><strong>Security</strong></td><td><code>security/*</code></td><td>15%</td><td>8</td></tr>
 <tr><td><strong>Accessibility</strong></td><td><code>accessibility/*</code></td><td>10%</td><td>6</td></tr>
   </tbody>
-</table>
+</table></div>
 <h2>Key Properties</h2>
 <ul>
   <li><strong>Zero setup &amp; offline by default:</strong> reads XcodeGen specs, <code>.xcodeproj</code>, and standalone <code>Package.swift</code> repos on macOS and Linux without compiling or making network calls (unless <code>--fetch</code> or <code>--online</code> is passed).</li>
@@ -52,7 +57,7 @@ npx swift-doctor@latest</code></pre>
   <footer class="site-footer">
     <div class="container">
       <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-      <span> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
     </div>
   </footer>
 </body>

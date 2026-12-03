@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CLI Reference — swift-doctor</title>
+  <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:title" content="CLI Reference — swift-doctor">
+  <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:type" content="website">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -18,25 +22,26 @@
           <a href="configuration.html">Config</a>
           <a href="ci.html">CI Action</a>
           <a href="corpus.html">Corpus</a>
+          <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
       </nav>
     </div>
   </header>
   <main class="container content">
     <h1>CLI Reference</h1>
 <h2>Primary Commands</h2>
-<table>
+<div class="table-wrap"><table>
   <thead><tr><th>Command</th><th>Description</th></tr></thead>
   <tbody>
     <tr><td><code>swift-doctor [path]</code></td><td>Run a 6-pillar scan, compute the 0–100 score, and print ranked findings.</td></tr>
     <tr><td><code>swift-doctor measure [path] --scheme &lt;name&gt;</code></td><td>Run clean + incremental <code>xcodebuild</code> builds on macOS (or <code>--print</code> on any OS).</td></tr>
-    <tr><td><code>swift-doctor why &lt;file:line | id | rank&gt;</code></td><td>Inspect full evidence, source code frame, scoring math, and step-by-step fix.</td></tr>
+    <tr><td><code>swift-doctor why &lt;1 | file:line | id&gt;</code></td><td>Inspect full evidence, source code frame, scoring math, and step-by-step fix.</td></tr>
     <tr><td><code>swift-doctor rules list|explain|set|enable|disable|category|ignore-tag|unignore-tag</code></td><td>Browse, explain, or configure rules in <code>doctor.config.json</code>.</td></tr>
-    <tr><td><code>swift-doctor install</code> (alias <code>setup</code>)</td><td>Install coding-agent skills, optional <code>--agent-hooks</code>, <code>--staged-hook</code>, and <code>--ci</code>.</td></tr>
+    <tr><td><code>swift-doctor install</code> (alias <code>setup</code>)</td><td>Install coding-agent skills (Cursor, Claude Code, Codex), optional <code>--agent-hooks</code>, <code>--staged-hook</code>, and <code>--ci</code>.</td></tr>
     <tr><td><code>swift-doctor ci install|config|upgrade</code></td><td>Generate, configure, or upgrade <code>.github/workflows/swift-doctor.yml</code>.</td></tr>
     <tr><td><code>swift-doctor model [path]</code></td><td>Inspect resolved modules, packages, and compiled Swift files.</td></tr>
     <tr><td><code>swift-doctor version</code></td><td>Print version, OS, and CPU architecture.</td></tr>
   </tbody>
-</table>
+</table></div>
 <h2>Common Scan Flags</h2>
 <ul>
   <li><code>--scheme &lt;name&gt;</code> (repeatable, comma-separated) · <code>--configuration &lt;Debug|Release&gt;</code> · <code>--project &lt;path&gt;</code></li>
@@ -51,7 +56,7 @@
   <footer class="site-footer">
     <div class="container">
       <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-      <span> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
     </div>
   </footer>
 </body>

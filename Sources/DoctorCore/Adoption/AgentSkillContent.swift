@@ -5,6 +5,7 @@ import Foundation
 public enum AgentSkillContent {
     public static let relativeCursorPath = ".cursor/skills/swift-doctor/SKILL.md"
     public static let relativeClaudePath = ".claude/skills/swift-doctor/SKILL.md"
+    public static let relativeAgentsPath = ".agents/skills/swift-doctor/SKILL.md"
 
     public static let markdown: String = """
     ---
@@ -35,6 +36,7 @@ public enum AgentSkillContent {
 
     2. **Inspect any finding with code frame & fix steps:**
        ```bash
+       swift-doctor why 1
        swift-doctor why <file:line>
        swift-doctor why <finding-id>
        swift-doctor rules explain <rule-id>

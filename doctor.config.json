@@ -1,0 +1,9 @@
+{
+  "$schema": "https://arjunrawal1.github.io/swift-doctor/schemas/doctor.config.schema.json",
+  "blocking": "error",
+  "ignore": {
+    "files": [
+      "Vendor/**"
+    ]
+  }
+}

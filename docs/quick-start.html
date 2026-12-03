@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Quick Start — swift-doctor</title>
+  <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:title" content="Quick Start — swift-doctor">
+  <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:type" content="website">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -18,40 +22,40 @@
           <a href="configuration.html">Config</a>
           <a href="ci.html">CI Action</a>
           <a href="corpus.html">Corpus</a>
+          <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
       </nav>
     </div>
   </header>
   <main class="container content">
     <h1>Quick Start</h1>
-<h2>Install</h2>
-<pre><code># Homebrew (macOS &amp; Linux)
+<h2>1. Run a Scan</h2>
+<pre><code># Run directly via npx (prebuilt native binary)
+npx -y swift-doctor@latest
+
+# Or install via Homebrew (macOS &amp; Linux)
 brew install arjunrawal1/tap/swift-doctor
-
-# Or run directly via npx
-npx swift-doctor@latest</code></pre>
-<h2>Run Your First Scan</h2>
-<pre><code># Auto-detect XcodeGen spec, .xcodeproj, or Package.swift
-swift-doctor
-
-# Target a specific Xcode scheme with full output
+swift-doctor</code></pre>
+<h2>Target a Scheme, Build Log, or Finding</h2>
+<pre><code># Target a specific Xcode scheme with full output
 swift-doctor ./MyApp --scheme App --verbose
 
 # Calibrate Build Time with an xcodebuild text log
 swift-doctor ./MyApp --scheme App --build-log ci-build.log --json
 
-# Inspect a finding with its source code frame and fix steps
+# Inspect top finding or any file:line with source code frame and fix steps
+swift-doctor why 1
 swift-doctor why Sources/App/FeedView.swift:42</code></pre>
-<h2>Set Up Coding Agents &amp; CI</h2>
-<pre><code># Install the self-contained coding-agent skill (and optional pre-commit / agent hooks)
-swift-doctor install --yes
-
-# Add the advisory GitHub Actions PR workflow
-swift-doctor ci install</code></pre>
+<h2>2. Install for AI Coding Agents</h2>
+<pre><code># Install the self-contained skill for Cursor, Claude Code, and Codex (.agents/skills)
+npx -y swift-doctor@latest install --yes</code></pre>
+<h2>3. Run in CI</h2>
+<pre><code># Add the advisory GitHub Actions PR workflow
+npx -y swift-doctor@latest ci install</code></pre>
   </main>
   <footer class="site-footer">
     <div class="container">
       <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-      <span> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
     </div>
   </footer>
 </body>

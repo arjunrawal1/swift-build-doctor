@@ -3,7 +3,7 @@ import Foundation
 /// Installs and updates `.github/workflows/swift-doctor.yml` for GitHub Actions CI integration.
 public enum CIWorkflowManager {
     public static let relativeWorkflowPath = ".github/workflows/swift-doctor.yml"
-    public static let defaultActionVersion = "v1"
+    public static let defaultActionVersion = "v0"
 
     public struct Config: Sendable, Equatable {
         public var actionVersion: String

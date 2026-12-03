@@ -335,7 +335,10 @@ public struct AnalysisEngine: Sendable {
         )
 
         let complete = schemeReports.allSatisfy(\.complete)
-        let projectName = URL(fileURLWithPath: model.root).lastPathComponent
+        let rawProjectName = model.project.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let projectName = rawProjectName.isEmpty
+            ? URL(fileURLWithPath: model.root).lastPathComponent
+            : rawProjectName
         let scannedOverride: Int? = options.gitDiffScope != nil
             ? (schemeReports.compactMap(\.scannedSwiftFileCount).max() ?? options.gitDiffScope?.changedFiles.count)
             : nil

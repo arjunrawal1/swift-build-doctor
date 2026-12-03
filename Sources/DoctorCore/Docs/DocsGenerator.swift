@@ -98,7 +98,7 @@ public enum DocsGenerator {
         let navHTML = navItems.map { item in
             let cls = item.id == active ? " class=\"active\"" : ""
             return "<a href=\"\(item.href)\"\(cls)>\(escapeHTML(item.label))</a>"
-        }.joined(separator: "\n          ")
+        }.joined(separator: "\n          ") + "\n          <a href=\"https://github.com/arjunrawal1/swift-doctor\" rel=\"noopener\">GitHub</a>"
 
         return """
         <!DOCTYPE html>
@@ -107,6 +107,10 @@ public enum DocsGenerator {
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <title>\(escapeHTML(title)) — swift-doctor</title>
+          <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+          <meta property="og:title" content="\(escapeHTML(title)) — swift-doctor">
+          <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+          <meta property="og:type" content="website">
           <link rel="stylesheet" href="\(prefix)styles.css">
         </head>
         <body>
@@ -124,7 +128,7 @@ public enum DocsGenerator {
           <footer class="site-footer">
             <div class="container">
               <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-              <span> · <a href="\(prefix)llms.txt">llms.txt</a> · <a href="\(prefix)schemas/report.schema.json">Report Schema</a> · <a href="\(prefix)schemas/doctor.config.schema.json">Config Schema</a></span>
+              <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="\(prefix)llms.txt">llms.txt</a> · <a href="\(prefix)schemas/report.schema.json">Report Schema</a> · <a href="\(prefix)schemas/doctor.config.schema.json">Config Schema</a></span>
             </div>
           </footer>
         </body>
@@ -142,18 +146,18 @@ public enum DocsGenerator {
         let body = """
         <h1>swift-doctor</h1>
         <p class="lead">A fast, offline-by-default diagnostic CLI that scores Swift and Xcode codebases from 0 to 100 across six outcome-driven pillars — with zero build required and zero telemetry.</p>
-        <pre><code># Homebrew
-        brew install arjunrawal1/tap/swift-doctor
+        <pre><code># Run directly via npx (prebuilt native binary, no install script)
+        npx -y swift-doctor@latest
 
-        # npm / npx (prebuilt native binary, no install script)
-        npx swift-doctor@latest</code></pre>
+        # Or install via Homebrew (macOS universal &amp; Linux x86_64/arm64)
+        brew install arjunrawal1/tap/swift-doctor</code></pre>
         <h2>Six Pillars, \(registry.rules.count) Starter Rules</h2>
-        <table>
+        <div class="table-wrap"><table>
           <thead><tr><th>Pillar</th><th>Namespace</th><th>Weight</th><th>Rules</th></tr></thead>
           <tbody>
             \(pillarRows)
           </tbody>
-        </table>
+        </table></div>
         <h2>Key Properties</h2>
         <ul>
           <li><strong>Zero setup &amp; offline by default:</strong> reads XcodeGen specs, <code>.xcodeproj</code>, and standalone <code>Package.swift</code> repos on macOS and Linux without compiling or making network calls (unless <code>--fetch</code> or <code>--online</code> is passed).</li>
@@ -168,30 +172,29 @@ public enum DocsGenerator {
     private static func renderQuickStart() -> String {
         let body = """
         <h1>Quick Start</h1>
-        <h2>Install</h2>
-        <pre><code># Homebrew (macOS &amp; Linux)
+        <h2>1. Run a Scan</h2>
+        <pre><code># Run directly via npx (prebuilt native binary)
+        npx -y swift-doctor@latest
+
+        # Or install via Homebrew (macOS &amp; Linux)
         brew install arjunrawal1/tap/swift-doctor
-
-        # Or run directly via npx
-        npx swift-doctor@latest</code></pre>
-        <h2>Run Your First Scan</h2>
-        <pre><code># Auto-detect XcodeGen spec, .xcodeproj, or Package.swift
-        swift-doctor
-
-        # Target a specific Xcode scheme with full output
+        swift-doctor</code></pre>
+        <h2>Target a Scheme, Build Log, or Finding</h2>
+        <pre><code># Target a specific Xcode scheme with full output
         swift-doctor ./MyApp --scheme App --verbose
 
         # Calibrate Build Time with an xcodebuild text log
         swift-doctor ./MyApp --scheme App --build-log ci-build.log --json
 
-        # Inspect a finding with its source code frame and fix steps
+        # Inspect top finding or any file:line with source code frame and fix steps
+        swift-doctor why 1
         swift-doctor why Sources/App/FeedView.swift:42</code></pre>
-        <h2>Set Up Coding Agents &amp; CI</h2>
-        <pre><code># Install the self-contained coding-agent skill (and optional pre-commit / agent hooks)
-        swift-doctor install --yes
-
-        # Add the advisory GitHub Actions PR workflow
-        swift-doctor ci install</code></pre>
+        <h2>2. Install for AI Coding Agents</h2>
+        <pre><code># Install the self-contained skill for Cursor, Claude Code, and Codex (.agents/skills)
+        npx -y swift-doctor@latest install --yes</code></pre>
+        <h2>3. Run in CI</h2>
+        <pre><code># Add the advisory GitHub Actions PR workflow
+        npx -y swift-doctor@latest ci install</code></pre>
         """
         return layout(title: "Quick Start", depth: 0, active: "quick-start", body: body)
     }
@@ -200,19 +203,19 @@ public enum DocsGenerator {
         let body = """
         <h1>CLI Reference</h1>
         <h2>Primary Commands</h2>
-        <table>
+        <div class="table-wrap"><table>
           <thead><tr><th>Command</th><th>Description</th></tr></thead>
           <tbody>
             <tr><td><code>swift-doctor [path]</code></td><td>Run a 6-pillar scan, compute the 0–100 score, and print ranked findings.</td></tr>
             <tr><td><code>swift-doctor measure [path] --scheme &lt;name&gt;</code></td><td>Run clean + incremental <code>xcodebuild</code> builds on macOS (or <code>--print</code> on any OS).</td></tr>
-            <tr><td><code>swift-doctor why &lt;file:line | id | rank&gt;</code></td><td>Inspect full evidence, source code frame, scoring math, and step-by-step fix.</td></tr>
+            <tr><td><code>swift-doctor why &lt;1 | file:line | id&gt;</code></td><td>Inspect full evidence, source code frame, scoring math, and step-by-step fix.</td></tr>
             <tr><td><code>swift-doctor rules list|explain|set|enable|disable|category|ignore-tag|unignore-tag</code></td><td>Browse, explain, or configure rules in <code>doctor.config.json</code>.</td></tr>
-            <tr><td><code>swift-doctor install</code> (alias <code>setup</code>)</td><td>Install coding-agent skills, optional <code>--agent-hooks</code>, <code>--staged-hook</code>, and <code>--ci</code>.</td></tr>
+            <tr><td><code>swift-doctor install</code> (alias <code>setup</code>)</td><td>Install coding-agent skills (Cursor, Claude Code, Codex), optional <code>--agent-hooks</code>, <code>--staged-hook</code>, and <code>--ci</code>.</td></tr>
             <tr><td><code>swift-doctor ci install|config|upgrade</code></td><td>Generate, configure, or upgrade <code>.github/workflows/swift-doctor.yml</code>.</td></tr>
             <tr><td><code>swift-doctor model [path]</code></td><td>Inspect resolved modules, packages, and compiled Swift files.</td></tr>
             <tr><td><code>swift-doctor version</code></td><td>Print version, OS, and CPU architecture.</td></tr>
           </tbody>
-        </table>
+        </table></div>
         <h2>Common Scan Flags</h2>
         <ul>
           <li><code>--scheme &lt;name&gt;</code> (repeatable, comma-separated) · <code>--configuration &lt;Debug|Release&gt;</code> · <code>--project &lt;path&gt;</code></li>
@@ -297,7 +300,7 @@ public enum DocsGenerator {
         let body = """
         <h1>Open-Source Corpus Scores</h1>
         <p>Pinned open-source Swift repositories measured with <code>swift-doctor</code> on Linux x86_64 (static musl binary, warm cache):</p>
-        <table>
+        <div class="table-wrap"><table>
           <thead>
             <tr>
               <th>Repository</th><th>Commit</th><th>Layout</th><th>Swift Files</th><th>Warm</th>
@@ -307,7 +310,7 @@ public enum DocsGenerator {
           <tbody>
             \(rows)
           </tbody>
-        </table>
+        </table></div>
         <p>Headless packages without SwiftUI or UIKit targets (<code>swift-argument-parser</code>, <code>Alamofire</code>) automatically mark <code>Accessibility</code> as <code>n/a</code> and re-normalize weights across the remaining five pillars.</p>
         """
         return layout(title: "Open-Source Corpus", depth: 0, active: "corpus", body: body)
@@ -332,12 +335,12 @@ public enum DocsGenerator {
             }.joined(separator: "\n")
             sections.append("""
             <h2>\(escapeHTML(pillar.rawValue)) (\(rules.count) rules · weight \(Int((pillar.defaultWeight * 100).rounded()))%)</h2>
-            <table>
+            <div class="table-wrap"><table>
               <thead><tr><th>Rule ID</th><th>Title</th><th>Default</th><th>Scope</th><th>Tags</th></tr></thead>
               <tbody>
                 \(rows)
               </tbody>
-            </table>
+            </table></div>
             """)
         }
 
@@ -392,13 +395,13 @@ public enum DocsGenerator {
         lines.append("> Local, offline-by-default Swift and Xcode codebase health diagnostic CLI (6 pillars, \(registry.rules.count) rules, unified 0-100 score, deterministic camelCase JSON).")
         lines.append("")
         lines.append("## Quick Start")
+        lines.append("- Run via npx: `npx -y swift-doctor@latest`")
         lines.append("- Install via Homebrew: `brew install arjunrawal1/tap/swift-doctor`")
-        lines.append("- Run via npx: `npx swift-doctor@latest`")
         lines.append("- JSON report: `swift-doctor --json --blocking none`")
-        lines.append("- Inspect finding with code frame: `swift-doctor why <file:line | finding-id>`")
+        lines.append("- Inspect finding with code frame: `swift-doctor why 1` or `swift-doctor why <file:line>`")
         lines.append("- Diff-scoped scan: `swift-doctor --scope lines --blocking none` or `swift-doctor --staged`")
-        lines.append("- Install coding-agent skill: `swift-doctor install --yes`")
-        lines.append("- Install GitHub Actions CI: `swift-doctor ci install`")
+        lines.append("- Install coding-agent skill (Cursor, Claude Code, Codex): `npx -y swift-doctor@latest install --yes`")
+        lines.append("- Install GitHub Actions CI: `npx -y swift-doctor@latest ci install`")
         lines.append("")
         lines.append("## Documentation Pages")
         lines.append("- Overview: https://arjunrawal1.github.io/swift-doctor/index.html")
@@ -472,6 +475,8 @@ public enum DocsGenerator {
     pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; }
     code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.9em; background: var(--code-bg); padding: 2px 5px; border-radius: 4px; }
     pre code { background: none; padding: 0; }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 16px 0 28px; }
+    .table-wrap table { margin: 0; }
     table { width: 100%; border-collapse: collapse; margin: 16px 0 28px; font-size: 0.93rem; }
     th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { font-weight: 600; color: var(--muted); }

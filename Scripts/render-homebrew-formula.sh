@@ -2,7 +2,7 @@
 # Renders Formula/swift-doctor.rb from a release version and tarball SHA-256 checksums.
 #
 #   Scripts/render-homebrew-formula.sh \
-#     --version 0.1.0 \
+#     --version 0.1.2 \
 #     --macos-sha256 <sha256> \
 #     --linux-x64-sha256 <sha256> \
 #     --linux-arm64-sha256 <sha256> \
@@ -35,7 +35,7 @@ version=${version#v}
 formula=$(cat <<EOF
 class SwiftDoctor < Formula
   desc "Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode"
-  homepage "https://github.com/arjunrawal1/swift-doctor"
+  homepage "https://arjunrawal1.github.io/swift-doctor/"
   version "${version}"
   license "MIT"
 
