@@ -44,7 +44,7 @@
   </tbody>
 </table>
 <h2>Why It Matters</h2>
-<p>Applying `.accessibilityHidden(true)` to a Button, Toggle, TextField, Slider, Picker, NavigationLink, or a container holding one makes the control completely unreachable to VoiceOver and Switch Control users.</p>
+<p>Applying `.accessibilityHidden(true)` to a Button, Toggle, TextField, Slider, Picker, NavigationLink, tappable view, or a container holding one makes the control completely unreachable to VoiceOver and Switch Control users. Intentional modal/sheet dismiss backdrop scrims (`Color`, `Rectangle`, or material fills with `.ignoresSafeArea()` or translucent scrim styling) are exempt.</p>
 <h2>How To Fix</h2>
 <p>Remove `.accessibilityHidden(true)` from interactive controls and hide only decorative subviews.</p>
 <h2>Configure</h2>

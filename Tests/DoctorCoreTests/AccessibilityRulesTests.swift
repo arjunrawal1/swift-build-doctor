@@ -160,6 +160,67 @@ import Testing
         #expect(runRule(HiddenInteractiveControlRule(), on: good).isEmpty)
     }
 
+    @Test func hiddenInteractiveControlModalScrimExemption() {
+        let scrims = """
+        import SwiftUI
+        struct ModalOverlay: View {
+            let dismiss: () -> Void
+            var body: some View {
+                ZStack {
+                    Color.black
+                        .opacity(0.4)
+                        .ignoresSafeArea()
+                        .onTapGesture { dismiss() }
+                        .accessibilityHidden(true)
+
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .ignoresSafeArea()
+                        .onTapGesture { dismiss() }
+                        .accessibilityHidden(true)
+
+                    backdropScrim
+                        .opacity(0.5)
+                        .onTapGesture { dismiss() }
+                        .accessibilityHidden(true)
+                }
+            }
+            var backdropScrim: some View { Color.black }
+        }
+        """
+        #expect(runRule(HiddenInteractiveControlRule(), on: scrims).isEmpty)
+
+        let nonScrimHiddenControls = """
+        import SwiftUI
+        struct BrokenControls: View {
+            @State private var text = ""
+            @State private var value = 0.5
+            var body: some View {
+                VStack {
+                    Link("Help", destination: URL(string: "https://example.com")!)
+                        .accessibilityHidden(true)
+                    TextField("Email", text: $text)
+                        .accessibilityHidden(true)
+                    Slider(value: $value)
+                        .accessibilityHidden(true)
+                    Text("Close")
+                        .onTapGesture { }
+                        .accessibilityHidden(true)
+                    HStack {
+                        Image(systemName: "xmark")
+                        Text("Dismiss")
+                    }
+                    .onTapGesture { }
+                    .accessibilityHidden(true)
+                }
+            }
+        }
+        """
+        let findings = runRule(HiddenInteractiveControlRule(), on: nonScrimHiddenControls)
+        #expect(findings.count == 5)
+        #expect(findings.allSatisfy { $0.severity == .error })
+    }
+
     // 43. accessibility/unreduced-repeating-motion
     @Test func unreducedRepeatingMotionPositiveAndNegative() {
         let bad = """

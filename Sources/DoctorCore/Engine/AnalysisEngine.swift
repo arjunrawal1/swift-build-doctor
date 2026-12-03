@@ -279,12 +279,15 @@ public struct AnalysisEngine: Sendable {
         }
 
         let sortedDiagnostics = sortFindings(allActiveDiagnostics)
-        let active = sortedDiagnostics.filter { !$0.accepted }
+        let aggregateDiagnostics = schemes.count > 1
+            ? Self.deduplicateAcrossSchemes(sortedDiagnostics)
+            : sortedDiagnostics
+        let active = aggregateDiagnostics.filter { !$0.accepted }
         let errorCount = active.filter { $0.finding.severity == .error }.count
         let warningCount = active.filter { $0.finding.severity == .warn }.count
         let scoredCount = active.filter { $0.finding.isScored }.count
         let notScoredCount = active.count - scoredCount
-        let acceptedCount = sortedDiagnostics.count - active.count
+        let acceptedCount = aggregateDiagnostics.count - active.count
 
         var affectedFiles = Set<String>()
         for item in active {
@@ -348,13 +351,44 @@ public struct AnalysisEngine: Sendable {
             projectName: projectName,
             mode: options.mode,
             schemes: schemeReports,
-            diagnostics: sortedDiagnostics,
+            diagnostics: aggregateDiagnostics,
             summary: reportSummary,
             complete: complete,
             skippedChecks: allSkipped,
             elapsedMilliseconds: options.elapsedMilliseconds,
             scannedSwiftFileCount: scannedOverride
         )
+    }
+
+    /// Deduplicates aggregate file-level diagnostics across schemes by `(filePath, line, rule)` so
+    /// shared modules compiled by N schemes do not inflate headline counts N×, while preserving
+    /// every scheme's full per-scheme diagnostics in `report.schemes`.
+    static func deduplicateAcrossSchemes(_ diagnostics: [AnnotatedFinding]) -> [AnnotatedFinding] {
+        struct DedupKey: Hashable {
+            let filePath: String
+            let line: Int
+            let rule: String
+        }
+        // Prefer active findings over accepted ones if a shared file is accepted in one scheme but active in another.
+        let ordered = diagnostics.filter { !$0.accepted } + diagnostics.filter { $0.accepted }
+        var ownerSchemeByKey = [DedupKey: String]()
+        var result = [AnnotatedFinding]()
+        result.reserveCapacity(diagnostics.count)
+
+        for item in ordered {
+            if let filePath = item.finding.filePath, !filePath.isEmpty, let line = item.finding.line {
+                let key = DedupKey(filePath: filePath, line: line, rule: item.finding.rule)
+                if let owner = ownerSchemeByKey[key] {
+                    if owner != item.scheme {
+                        continue
+                    }
+                } else {
+                    ownerSchemeByKey[key] = item.scheme
+                }
+            }
+            result.append(item)
+        }
+        return result
     }
 
     /// Standalone file-level analysis (used when `--scope files|lines|--staged` runs in a git repo

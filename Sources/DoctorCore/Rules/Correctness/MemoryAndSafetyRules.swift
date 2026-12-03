@@ -16,7 +16,7 @@ public struct UnmanagedObserverTeardownRule: SourceRule {
         scored: true,
         fixKinds: ["store-cancellation-token"],
         recommendation: "Store and cancel/remove observer tokens, Combine cancellables (.store(in:)), and repeating Timers on teardown.",
-        explanation: "Discarding the token returned by NotificationCenter.addObserver(forName:...), a Combine `.sink` AnyCancellable, or a repeating Timer.scheduledTimer leaks observers or cancels subscriptions prematurely."
+        explanation: "Discarding the token returned by NotificationCenter.addObserver(forName:...), a Combine `.sink` AnyCancellable, or a repeating Timer.scheduledTimer leaks observers or cancels subscriptions prematurely. Process-lifetime `UIApplicationDelegate` and `NSApplicationDelegate` notification observers are exempt."
     )
 
     public init() {}
@@ -57,6 +57,10 @@ public struct UnmanagedObserverTeardownRule: SourceRule {
             if callee == "addObserver",
                call.arguments.contains(where: { $0.label?.text == "forName" })
             {
+                // Skip process-lifetime application delegates (`UIApplicationDelegate`, `NSApplicationDelegate`, or `*AppDelegate`).
+                if isInsideAppDelegate(node) {
+                    return .visitChildren
+                }
                 // Skip tokens implicitly returned from a value-producing closure (e.g. `items.map { NotificationCenter.default.addObserver(...) }`).
                 if isImplicitlyReturnedFromClosure(node) {
                     return .visitChildren
@@ -105,6 +109,38 @@ public struct UnmanagedObserverTeardownRule: SourceRule {
                 }
             }
             return .visitChildren
+        }
+
+        /// Returns true if `node` sits inside a process-lifetime application delegate
+        /// (`UIApplicationDelegate`, `NSApplicationDelegate`, or a type/extension named `*AppDelegate`).
+        private func isInsideAppDelegate(_ node: some SyntaxProtocol) -> Bool {
+            var current = node.parent
+            while let parent = current {
+                if let cls = parent.as(ClassDeclSyntax.self) {
+                    if cls.name.text.hasSuffix("AppDelegate")
+                        || ASTHelpers.inherits(from: "UIApplicationDelegate", inheritanceClause: cls.inheritanceClause)
+                        || ASTHelpers.inherits(from: "NSApplicationDelegate", inheritanceClause: cls.inheritanceClause)
+                    {
+                        return true
+                    }
+                    return false
+                }
+                if let ext = parent.as(ExtensionDeclSyntax.self) {
+                    let typeName = ext.extendedType.trimmedDescription
+                    if typeName.hasSuffix("AppDelegate")
+                        || ASTHelpers.inherits(from: "UIApplicationDelegate", inheritanceClause: ext.inheritanceClause)
+                        || ASTHelpers.inherits(from: "NSApplicationDelegate", inheritanceClause: ext.inheritanceClause)
+                    {
+                        return true
+                    }
+                    return false
+                }
+                if parent.is(StructDeclSyntax.self) || parent.is(ActorDeclSyntax.self) || parent.is(EnumDeclSyntax.self) {
+                    return false
+                }
+                current = parent.parent
+            }
+            return false
         }
 
         /// Returns true if `item` is the final expression of a closure whose enclosing call's

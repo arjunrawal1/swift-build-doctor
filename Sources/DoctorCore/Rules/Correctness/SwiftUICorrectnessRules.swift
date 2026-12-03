@@ -119,13 +119,27 @@ public struct ForEachUnstableIDRule: SourceRule {
         scored: true,
         fixKinds: ["use-stable-id"],
         recommendation: "Conform elements to Identifiable with a stable identifier instead of keying ForEach by offset, index, or UUID().",
-        explanation: "Keying ForEach by `.offset`, `.indices`, or a freshly generated `UUID()` corrupts row state, breaks animations, and can crash on insertions or deletions."
+        explanation: "Keying ForEach by `.offset`, `.indices`, or a freshly generated `UUID()` corrupts row state, breaks animations, and can crash on insertions or deletions. Dynamic, stateful, animated, or mutating loops are reported as `error`; simple static read-only presentational `.offset`/`.indices` loops are reported as `warn`."
     )
 
     public init() {}
 
     public var requiredImports: Set<String> { ["SwiftUI"] }
     public var requiredSubstrings: [String] { ["ForEach"] }
+
+    private static let statefulControls: Set<String> = [
+        "TextField", "SecureField", "TextEditor", "Toggle", "Picker",
+        "Slider", "Stepper", "DatePicker", "ColorPicker", "PhotosPicker",
+    ]
+
+    private static let dynamicModifiers: Set<String> = [
+        "onDelete", "onMove", "swipeActions", "animation", "transition", "matchedGeometryEffect",
+    ]
+
+    private static let mutatingMethods: Set<String> = [
+        "append", "remove", "removeAll", "removeLast", "removeFirst",
+        "removeAtOffsets", "move", "insert", "toggle", "sort", "reverse",
+    ]
 
     public func analyze(file: ParsedSourceFile, config: DoctorConfig) -> [Finding] {
         let visitor = Visitor(file: file, metadata: metadata)
@@ -154,9 +168,12 @@ public struct ForEachUnstableIDRule: SourceRule {
             let firstArgText = args.first?.expression.trimmedDescription ?? ""
 
             if idText == #"\.offset"# || idText == #"\.0"# {
+                let isDynamic = isDynamicOrStatefulContext(for: node)
+                let severity: Severity = isDynamic ? .error : .warn
                 findings.append(file.makeFinding(
                     metadata: metadata,
                     node: idArg.map(Syntax.init) ?? Syntax(node),
+                    severity: severity,
                     message: "ForEach uses `id: \(idText)` (positional offset), which shifts whenever items are inserted, removed, or reordered.",
                     fixSummary: "Key ForEach by a stable model identifier (`Identifiable` or `id: \\.id`).",
                     fixSteps: [
@@ -168,14 +185,18 @@ public struct ForEachUnstableIDRule: SourceRule {
                 findings.append(file.makeFinding(
                     metadata: metadata,
                     node: idArg.map(Syntax.init) ?? Syntax(node),
+                    severity: .error,
                     message: "ForEach generates a new `UUID()` as an identity key during view evaluation, destroying view state every render.",
                     fixSummary: "Store a stable `id` on each model item instead of calling `UUID()` inside ForEach.",
                     fixSteps: ["Assign a persistent `let id: UUID` on the model struct and conform to `Identifiable`."]
                 ))
             } else if firstArgText.hasSuffix(".indices") && idText == #"\.self"# {
+                let isDynamic = isDynamicOrStatefulContext(for: node)
+                let severity: Severity = isDynamic ? .error : .warn
                 findings.append(file.makeFinding(
                     metadata: metadata,
                     node: node,
+                    severity: severity,
                     message: "ForEach iterates `\(firstArgText)` with `id: \\.self`, binding view identity to array indices.",
                     fixSummary: "Iterate over `Identifiable` elements directly instead of `.indices`.",
                     fixSteps: ["Conform the element type to `Identifiable` and iterate `ForEach(items)` (or `ForEach($items)` for bindings)."]
@@ -186,6 +207,7 @@ public struct ForEachUnstableIDRule: SourceRule {
                     findings.append(file.makeFinding(
                         metadata: metadata,
                         node: uuidIDCall,
+                        severity: .error,
                         message: "`.id(UUID())` inside ForEach creates a brand-new view identity on every redraw.",
                         fixSummary: "Use a stable model identifier in `.id(...)` or remove `.id(UUID())`.",
                         fixSteps: ["Replace `.id(UUID())` with a stable property from the model item."]
@@ -195,10 +217,56 @@ public struct ForEachUnstableIDRule: SourceRule {
             return .visitChildren
         }
 
+        private func isDynamicOrStatefulContext(for node: FunctionCallExprSyntax) -> Bool {
+            // Check modifiers chained directly on the ForEach (e.g. `.onDelete`, `.onMove`, `.animation`, `.transition`).
+            if ASTHelpers.hasChainedModifier(named: ForEachUnstableIDRule.dynamicModifiers, on: node) {
+                return true
+            }
+            // Check arguments and closure bodies for `$binding` references, interactive controls, animations, or mutations.
+            let text = node.trimmedDescription
+            if text.range(of: #"\$[A-Za-z_][A-Za-z0-9_]*"#, options: .regularExpression) != nil {
+                return true
+            }
+            let inspector = DynamicLoopInspector()
+            inspector.walk(node)
+            return inspector.isDynamic
+        }
+
         private func findDynamicUUIDModifier(in statements: CodeBlockItemListSyntax) -> FunctionCallExprSyntax? {
             let finder = UUIDModifierFinder()
             finder.walk(statements)
             return finder.match
+        }
+    }
+
+    private final class DynamicLoopInspector: SyntaxVisitor {
+        var isDynamic = false
+        init() { super.init(viewMode: .sourceAccurate) }
+
+        override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+            let name = ASTHelpers.calleeName(node)
+            if ForEachUnstableIDRule.statefulControls.contains(name)
+                || name == "withAnimation"
+                || ForEachUnstableIDRule.dynamicModifiers.contains(name)
+                || ForEachUnstableIDRule.mutatingMethods.contains(name)
+            {
+                isDynamic = true
+                return .skipChildren
+            }
+            return .visitChildren
+        }
+
+        override func visit(_ node: AssignmentExprSyntax) -> SyntaxVisitorContinueKind {
+            isDynamic = true
+            return .skipChildren
+        }
+
+        override func visit(_ node: BinaryOperatorExprSyntax) -> SyntaxVisitorContinueKind {
+            if ["+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="].contains(node.operator.text) {
+                isDynamic = true
+                return .skipChildren
+            }
+            return .visitChildren
         }
     }
 

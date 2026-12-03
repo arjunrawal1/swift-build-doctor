@@ -44,7 +44,7 @@
   </tbody>
 </table>
 <h2>Why It Matters</h2>
-<p>Discarding the token returned by NotificationCenter.addObserver(forName:...), a Combine `.sink` AnyCancellable, or a repeating Timer.scheduledTimer leaks observers or cancels subscriptions prematurely.</p>
+<p>Discarding the token returned by NotificationCenter.addObserver(forName:...), a Combine `.sink` AnyCancellable, or a repeating Timer.scheduledTimer leaks observers or cancels subscriptions prematurely. Process-lifetime `UIApplicationDelegate` and `NSApplicationDelegate` notification observers are exempt.</p>
 <h2>How To Fix</h2>
 <p>Store and cancel/remove observer tokens, Combine cancellables (.store(in:)), and repeating Timers on teardown.</p>
 <h2>Configure</h2>

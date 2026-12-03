@@ -148,6 +148,102 @@ import TestSupport
         #expect(!rendered.contains("swift-doctor why build/third-party-source::"))
     }
 
+    @Test func multiSchemeSummaryDeduplicatesSharedFileFindings() throws {
+        let dir = try makeTempDir("multischeme-dedup")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let sharedFile = dir.appendingPathComponent("Sources/SharedUI/CryptoHelper.swift")
+        try FileManager.default.createDirectory(at: sharedFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try """
+        import CryptoKit
+        import Foundation
+
+        func sharedHash(_ input: Data?) -> String {
+            let data = input!
+            return Insecure.MD5.hash(data: data).description
+        }
+        """.write(to: sharedFile, atomically: true, encoding: .utf8)
+
+        let sharedID = ModuleID.project("SharedUI")
+        let appID = ModuleID.project("MainApp")
+        let widgetID = ModuleID.project("StatusWidget")
+
+        let sharedMod = Module(
+            id: sharedID,
+            origin: .project,
+            kind: .framework,
+            platform: "ios",
+            sources: [SourceFile(path: sharedFile.path, language: .swift)]
+        )
+        let appMod = Module(
+            id: appID,
+            origin: .project,
+            kind: .application,
+            platform: "ios",
+            dependencies: [ModuleDependency(module: sharedID)]
+        )
+        let widgetMod = Module(
+            id: widgetID,
+            origin: .project,
+            kind: .appExtension,
+            platform: "ios",
+            dependencies: [ModuleDependency(module: sharedID)]
+        )
+
+        let model = BuildModel(
+            root: dir.path,
+            project: ProjectSource(kind: .xcodegen, path: "\(dir.path)/project.yml", name: "MultiApp", files: []),
+            modules: [sharedID: sharedMod, appID: appMod, widgetID: widgetMod],
+            schemes: [
+                SchemeDescription(name: "MainApp", targets: [appID]),
+                SchemeDescription(name: "StatusWidget", targets: [widgetID]),
+            ],
+            packages: [], pins: [], missingPackages: [], diagnostics: []
+        )
+
+        let engine = AnalysisEngine(registry: .default)
+        let report = try engine.analyze(
+            model: model,
+            schemes: ["MainApp", "StatusWidget"],
+            configuration: "Debug",
+            options: AnalysisEngine.Options(categories: [.security, .correctness], noCache: true, noParallel: true)
+        )
+
+        // Per-scheme breakdowns keep their full findings intact.
+        #expect(report.schemes.count == 2)
+        #expect(report.schemes[0].activeFindings.count == 2)
+        #expect(report.schemes[1].activeFindings.count == 2)
+
+        // Aggregate summary deduplicates shared (filePath, line, rule) findings across both schemes.
+        #expect(report.summary.errorCount == 1)
+        #expect(report.summary.warningCount == 1)
+        #expect(report.summary.totalDiagnosticCount == 2)
+        #expect(report.summary.byCategory[.security]?.errors == 1)
+        #expect(report.summary.byCategory[.correctness]?.warnings == 1)
+
+        // Terminal output reflects deduplicated headline counts.
+        let terminal = TerminalReport.render(report, options: TerminalReport.Options(color: false))
+        #expect(terminal.contains("2 issues"))
+        #expect(terminal.contains("Security: 1 error"))
+        #expect(terminal.contains("Correctness: 1 warning"))
+
+        // JSON report keeps backwards-compatible summary & per-scheme arrays.
+        let jsonText = JSONReport.render(report)
+        let jsonObj = try JSONC.parseNodeObject(jsonText)
+        guard case let .object(summaryObj) = jsonObj["summary"],
+              case let .array(schemesArr) = jsonObj["schemes"],
+              case let .array(diagsArr) = jsonObj["diagnostics"]
+        else {
+            Issue.record("Unexpected JSON structure")
+            return
+        }
+        #expect(summaryObj["errorCount"] == .integer(1))
+        #expect(summaryObj["warningCount"] == .integer(1))
+        #expect(summaryObj["totalDiagnosticCount"] == .integer(2))
+        #expect(diagsArr.count == 2)
+        #expect(schemesArr.count == 2)
+    }
+
     // MARK: - 4. CLI install / setup / ci & Homebrew formula renderer
 
     @Test func cliInstallSetupCiAndHomebrewRendererWorkEndToEnd() throws {

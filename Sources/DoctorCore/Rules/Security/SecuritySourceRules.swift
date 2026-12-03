@@ -16,7 +16,7 @@ public struct HardcodedSecretRule: SourceRule {
         scored: true,
         fixKinds: ["remove-hardcoded-secret"],
         recommendation: "Rotate the exposed credential immediately and inject secrets at runtime or via secure build configuration.",
-        explanation: "Embedding API keys, cloud credentials, JWTs, or private keys in source code, plists, or xcconfig files exposes them in git history and compiled app bundles."
+        explanation: "Embedding API keys, cloud credentials, JWTs, or private keys in source code, plists, or xcconfig files exposes them in git history and compiled app bundles. Well-known public/publishable client-side mobile SDK keys (e.g. Stripe `pk_live_`/`pk_test_`, RevenueCat `appl_`/`goog_`/`amzn_`, Intercom `ios_sdk-`, Statsig `client-`, PostHog `phc_`) are exempt."
     )
 
     public init() {}
@@ -27,9 +27,17 @@ public struct HardcodedSecretRule: SourceRule {
         ("GitHub personal access token", #"(?:ghp|gho|ghu|ghs)_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{30,}"#),
         ("Google API key", #"AIza[0-9A-Za-z_-]{35}"#),
         ("Slack token", #"xox[baprs]-[0-9A-Za-z-]{10,}"#),
-        ("App SDK API key", #"appl_[A-Za-z0-9]{16,}"#),
         ("PEM private key", #"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----"#),
         ("JSON Web Token", #"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"#),
+    ]
+
+    /// Public / publishable client-side mobile SDK keys that are intentionally shipped in app bundles.
+    private static let publicClientSDKKeyPatterns: [String] = [
+        #"^(?:appl|goog|amzn)_[A-Za-z0-9]{10,}$"#,
+        #"^ios_sdk-[A-Za-z0-9_-]{8,}$"#,
+        #"^client-[A-Za-z0-9_-]{16,}$"#,
+        #"^pk_(?:live|test)_[0-9A-Za-z]{16,}$"#,
+        #"^phc_[A-Za-z0-9_-]{16,}$"#,
     ]
 
     private static let sensitiveNameFragments = [
@@ -131,7 +139,17 @@ public struct HardcodedSecretRule: SourceRule {
         return findings
     }
 
+    static func isPublicClientSDKKey(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return publicClientSDKKeyPatterns.contains { pattern in
+            trimmed.range(of: pattern, options: .regularExpression) != nil
+        }
+    }
+
     static func matchHighConfidenceSecret(in value: String) -> String? {
+        if isPublicClientSDKKey(value) {
+            return nil
+        }
         let lower = value.lowercased()
         if placeholderTokens.contains(where: { lower.contains($0) }) {
             return nil
@@ -147,6 +165,9 @@ public struct HardcodedSecretRule: SourceRule {
     static func isLikelyHardcodedSecretValue(_ value: String, variableName: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 16, trimmed.count <= 512 else { return false }
+        if isPublicClientSDKKey(trimmed) {
+            return false
+        }
         let lower = trimmed.lowercased()
         if lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("/") || trimmed.contains(" ") {
             return false

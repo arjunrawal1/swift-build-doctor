@@ -68,6 +68,63 @@ import Testing
         #expect(runRule(ForEachUnstableIDRule(), on: good).isEmpty)
     }
 
+    @Test func forEachUnstableIDSeverityCalibration() {
+        let staticReadOnly = """
+        import SwiftUI
+        struct BadgeStrip: View {
+            let labels: [String]
+            var body: some View {
+                HStack {
+                    ForEach(labels.indices, id: \\.self) { idx in
+                        Text(labels[idx])
+                            .padding(.horizontal, 8)
+                    }
+                    ForEach(Array(labels.enumerated()), id: \\.offset) { _, label in
+                        Text(label)
+                    }
+                }
+            }
+        }
+        """
+        let staticFindings = runRule(ForEachUnstableIDRule(), on: staticReadOnly)
+        #expect(staticFindings.count == 2)
+        #expect(staticFindings.allSatisfy { $0.severity == .warn })
+
+        let dynamicStateful = """
+        import SwiftUI
+        struct EditableList: View {
+            @State private var names: [String] = []
+            @State private var flags: [Bool] = []
+            var body: some View {
+                VStack {
+                    ForEach(names.indices, id: \\.self) { idx in
+                        TextField("Name", text: $names[idx])
+                    }
+                    ForEach(Array(flags.enumerated()), id: \\.offset) { idx, _ in
+                        Toggle("Enabled", isOn: $flags[idx])
+                    }
+                    ForEach(names.indices, id: \\.self) { idx in
+                        Text(names[idx])
+                    }
+                    .onDelete { offsets in
+                        names.remove(atOffsets: offsets)
+                    }
+                    ForEach(Array(names.enumerated()), id: \\.offset) { idx, name in
+                        Button(name) {
+                            withAnimation {
+                                names.remove(at: idx)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        """
+        let dynamicFindings = runRule(ForEachUnstableIDRule(), on: dynamicStateful)
+        #expect(dynamicFindings.count == 4)
+        #expect(dynamicFindings.allSatisfy { $0.severity == .error })
+    }
+
     // 15. correctness/state-mutation-in-body
     @Test func stateMutationInBodyPositiveAndNegative() {
         let bad = """
@@ -225,6 +282,49 @@ import Testing
         """
         #expect(runRule(UnmanagedObserverTeardownRule(), on: bad).count == 3)
         #expect(runRule(UnmanagedObserverTeardownRule(), on: good).isEmpty)
+    }
+
+    @Test func unmanagedObserverTeardownExemptsAppDelegate() {
+        let appDelegates = """
+        import Foundation
+        import UIKit
+        final class MainAppDelegate: NSObject, UIApplicationDelegate {
+            func applicationDidFinishLaunching(_ application: UIApplication) {
+                NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { _ in }
+            }
+        }
+        extension MainAppDelegate {
+            func registerExtra() {
+                NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { _ in }
+            }
+        }
+        final class DesktopDelegate: NSObject, NSApplicationDelegate {
+            func setup() {
+                NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { _ in }
+            }
+        }
+        final class CustomAppDelegate {
+            func start() {
+                NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { _ in }
+            }
+        }
+        """
+        #expect(runRule(UnmanagedObserverTeardownRule(), on: appDelegates).isEmpty)
+
+        let nonDelegates = """
+        import Foundation
+        final class SessionManager {
+            func bind() {
+                NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { _ in }
+            }
+        }
+        final class ProfileViewModel {
+            func start() {
+                NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { _ in }
+            }
+        }
+        """
+        #expect(runRule(UnmanagedObserverTeardownRule(), on: nonDelegates).count == 2)
     }
 
     // 21. correctness/strong-self-escaping-cycle

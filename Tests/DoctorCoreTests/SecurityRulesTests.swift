@@ -32,6 +32,33 @@ import Testing
         #expect(runRule(HardcodedSecretRule(), on: good).isEmpty)
     }
 
+    @Test func hardcodedSecretAllowsPublicClientSDKKeys() {
+        let publicSDKKeys = """
+        let rcIOSApiKey = "appl_AbCdEfGhIjKlMnOpQrStUvWx"
+        let rcAndroidApiKey = "goog_AbCdEfGhIjKlMnOpQrStUvWx"
+        let rcAmazonApiKey = "amzn_AbCdEfGhIjKlMnOpQrStUvWx"
+        let intercomApiKey = "ios_sdk-1a2b3c4d5e6f7g8h9i0j"
+        let statsigApiKey = "client-AbCdEf1234567890GhIjKlMnOpQr"
+        let stripePublishableKey = "pk_live_51AbCdEfGhIjKlMnOpQrStUvWx"
+        let stripeTestPublishableKey = "pk_test_51AbCdEfGhIjKlMnOpQrStUvWx"
+        let posthogApiKey = "phc_AbCdEfGhIjKlMnOpQrStUvWxYz123456"
+        """
+        #expect(runRule(HardcodedSecretRule(), on: publicSDKKeys).isEmpty)
+
+        let fakeAWS = "AKIA" + "IOSFODNN7REALKEY"
+        let fakeStripeSecret = "sk_" + "live_51H8x9Kq2mNpQ7rStUvWxYz"
+        let fakeGitHub = "ghp_" + "1234567890abcdefABCDEF1234567890abcd"
+        let realSecrets = """
+        let awsKey = "\(fakeAWS)"
+        let stripeSecret = "\(fakeStripeSecret)"
+        let githubToken = "\(fakeGitHub)"
+        let signingKey = "m9P2kQ7xR4vT8nZ1bN6cJ3fH5gL0dS2qW8yU"
+        """
+        let findings = runRule(HardcodedSecretRule(), on: realSecrets)
+        #expect(findings.count == 4)
+        #expect(findings.allSatisfy { $0.severity == .error })
+    }
+
     // 31. security/sensitive-data-in-userdefaults
     @Test func sensitiveDataInUserDefaultsPositiveAndNegative() {
         let bad = """

@@ -622,7 +622,7 @@ public struct HiddenInteractiveControlRule: SourceRule {
         scored: true,
         fixKinds: ["remove-accessibility-hidden"],
         recommendation: "Remove `.accessibilityHidden(true)` from interactive controls and hide only decorative subviews.",
-        explanation: "Applying `.accessibilityHidden(true)` to a Button, Toggle, TextField, Slider, Picker, NavigationLink, or a container holding one makes the control completely unreachable to VoiceOver and Switch Control users."
+        explanation: "Applying `.accessibilityHidden(true)` to a Button, Toggle, TextField, Slider, Picker, NavigationLink, tappable view, or a container holding one makes the control completely unreachable to VoiceOver and Switch Control users. Intentional modal/sheet dismiss backdrop scrims (`Color`, `Rectangle`, or material fills with `.ignoresSafeArea()` or translucent scrim styling) are exempt."
     )
 
     public init() {}
@@ -633,6 +633,14 @@ public struct HiddenInteractiveControlRule: SourceRule {
     private static let interactiveControls: Set<String> = [
         "Button", "Toggle", "TextField", "SecureField", "Slider",
         "Picker", "Stepper", "NavigationLink", "Link", "DatePicker", "ColorPicker", "Menu",
+    ]
+
+    private static let scrimRootTypes: Set<String> = [
+        "Color", "Rectangle", "RoundedRectangle", "VisualEffectView",
+    ]
+
+    private static let scrimKeywords: [String] = [
+        "scrim", "backdrop", "dimmer", "material", "blur",
     ]
 
     public func analyze(file: ParsedSourceFile, config: DoctorConfig) -> [Finding] {
@@ -674,8 +682,86 @@ public struct HiddenInteractiveControlRule: SourceRule {
                         "Remove `.accessibilityHidden(true)` from `\(controlName)` (or its enclosing stack) so assistive technology can reach it.",
                     ]
                 ))
+            } else if hasTapGestureOnChain(from: root), !isModalDismissScrim(root: root, hiddenNode: node) {
+                let targetName = describeRootView(root)
+                findings.append(file.makeFinding(
+                    metadata: metadata,
+                    node: node,
+                    message: "`.accessibilityHidden(true)` hides tappable `\(targetName)` (`.onTapGesture`) from VoiceOver and Switch Control.",
+                    fixSummary: "Remove `.accessibilityHidden(true)` from the tappable view or replace it with an accessible `Button`.",
+                    fixSteps: [
+                        "Remove `.accessibilityHidden(true)` so assistive technology can activate the tap action.",
+                    ]
+                ))
             }
             return .visitChildren
+        }
+
+        private func hasTapGestureOnChain(from root: ExprSyntax) -> Bool {
+            ASTHelpers.hasChainedModifier(named: ["onTapGesture"], on: root)
+        }
+
+        private func describeRootView(_ root: ExprSyntax) -> String {
+            if let call = root.as(FunctionCallExprSyntax.self) {
+                return ASTHelpers.calleeName(call)
+            }
+            return root.trimmedDescription
+        }
+
+        private func isModalDismissScrim(root: ExprSyntax, hiddenNode: FunctionCallExprSyntax) -> Bool {
+            let rootText = root.trimmedDescription
+            let lowerRoot = rootText.lowercased()
+            let rootName: String
+            if let call = root.as(FunctionCallExprSyntax.self) {
+                rootName = ASTHelpers.calleeName(call)
+            } else if let member = root.as(MemberAccessExprSyntax.self) {
+                rootName = member.base?.trimmedDescription ?? member.declName.baseName.text
+            } else {
+                rootName = rootText
+            }
+
+            let isNonSemanticShapeOrFill = HiddenInteractiveControlRule.scrimRootTypes.contains(rootName)
+                || rootText.hasPrefix("Color.")
+                || lowerRoot.contains("material")
+                || HiddenInteractiveControlRule.scrimKeywords.contains(where: { lowerRoot.contains($0) })
+            guard isNonSemanticShapeOrFill else {
+                return false
+            }
+
+            // Walk the full modifier chain starting from `root` to check for `.ignoresSafeArea()` or scrim/backdrop styling.
+            let fullChainText = fullModifierChainDescription(from: root, fallback: hiddenNode).lowercased()
+            if fullChainText.contains("ignoressafearea") || fullChainText.contains("edgesignoringsafearea") {
+                return true
+            }
+            if fullChainText.contains(".opacity(")
+                || fullChainText.contains(".fill(")
+                || fullChainText.contains(".background(")
+                || HiddenInteractiveControlRule.scrimKeywords.contains(where: { fullChainText.contains($0) })
+            {
+                return true
+            }
+            return false
+        }
+
+        private func fullModifierChainDescription(from root: ExprSyntax, fallback: FunctionCallExprSyntax) -> String {
+            var current: Syntax = Syntax(root)
+            while let parent = current.parent {
+                if let member = parent.as(MemberAccessExprSyntax.self),
+                   let base = member.base,
+                   base.id == current.id
+                {
+                    if let call = member.parent?.as(FunctionCallExprSyntax.self),
+                       call.calledExpression.id == member.id
+                    {
+                        current = Syntax(call)
+                        continue
+                    }
+                    current = Syntax(member)
+                    continue
+                }
+                break
+            }
+            return current.trimmedDescription.isEmpty ? fallback.trimmedDescription : current.trimmedDescription
         }
 
         private func findInteractiveControl(in expr: ExprSyntax) -> String? {
