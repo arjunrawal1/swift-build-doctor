@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The static Linux SDK must match the toolchain in the `swift` container image.
+  STATIC_SDK_URL: https://download.swift.org/swift-6.4.3-release/static-sdk/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz
+  STATIC_SDK_CHECKSUM: 529e6982974de78793c8348c1459105a772f54b464a51edf074e5b9c4bfe7c73
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    container: swift:6.4.3-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .build
+          key: linux-debug-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
+          restore-keys: linux-debug-
+      - name: Test
+        run: swift test
+      - name: Run
+        run: |
+          swift build --product swift-build-doctor
+          "$(swift build --show-bin-path)/swift-build-doctor" --version
+          "$(swift build --show-bin-path)/swift-build-doctor" --help
+      - name: Vendor/ matches upstream plus patches
+        run: Scripts/vendor.sh --check
+
+  linux-static:
+    name: Linux, static
+    runs-on: ubuntu-24.04
+    container: swift:6.4.3-noble
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .build
+          key: linux-static-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
+          restore-keys: linux-static-
+      - name: Install the static Linux SDK
+        run: swift sdk install "$STATIC_SDK_URL" --checksum "$STATIC_SDK_CHECKSUM"
+      - name: Build x86_64
+        run: Scripts/build-release.sh linux-x86_64
+      - name: The executable is static and runs without an environment
+        run: |
+          if ldd dist/swift-build-doctor-linux-x86_64; then
+            echo "error: the executable is dynamically linked" >&2
+            exit 1
+          fi
+          env -i dist/swift-build-doctor-linux-x86_64 --version
+          env -i dist/swift-build-doctor-linux-x86_64 --help
+      # The aarch64 executable cannot run on this runner, so it is only built, and only
+      # where a broken cross-build would otherwise go unnoticed.
+      - name: Build aarch64
+        if: github.event_name != 'pull_request'
+        run: Scripts/build-release.sh linux-aarch64
+
+  # macOS minutes cost several times more than Linux minutes in a private repository.
+  # The macOS job runs on pushes to main and on manual runs. On a pull request it runs
+  # only when the message of the head commit contains "[macos]".
+  macos-gate:
+    name: Decide whether to run macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq .commit.message)
+            case "$message" in
+              *"[macos]"*) ;;
+              *) run=false ;;
+            esac
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  macos:
+    name: macOS
+    needs: macos-gate
+    if: needs.macos-gate.outputs.run == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .build
+          key: macos-${{ hashFiles('Package.resolved', 'Package.swift', 'Scripts/vendor.sh', 'Vendor/patches/**') }}
+          restore-keys: macos-
+      - name: Toolchain
+        run: swift --version
+      - name: Test
+        run: swift test
+      - name: Run
+        run: |
+          swift build --product swift-build-doctor
+          "$(swift build --show-bin-path)/swift-build-doctor" --version
+          "$(swift build --show-bin-path)/swift-build-doctor" --help
+      - name: Build the universal executable
+        if: github.event_name != 'pull_request'
+        run: |
+          Scripts/build-release.sh macos-universal
+          lipo -archs dist/swift-build-doctor-macos-universal | tee /dev/stderr | grep -q 'x86_64 arm64\|arm64 x86_64'
+          dist/swift-build-doctor-macos-universal --version
