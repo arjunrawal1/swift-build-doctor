@@ -284,6 +284,41 @@ import TestSupport
         #expect(model.diagnostics == [Diagnostic("Target App lists the source path Generated, which does not exist. It is left out.")])
     }
 
+    @Test func missingScriptFileAndTestPlanDoNotStopTheAnalysis() throws {
+        let directory = try TemporaryDirectory()
+        try directory.write("let a = 1\n", to: "App/A.swift")
+        try directory.write("""
+        name: Partial
+        targets:
+          App:
+            type: application
+            platform: iOS
+            sources: [App]
+            preBuildScripts:
+              - path: scripts/generate.sh
+                name: Generate
+        aggregateTargets:
+          Lint:
+            buildScripts:
+              - path: scripts/lint.sh
+        schemes:
+          All:
+            build:
+              targets:
+                App: all
+                Lint: all
+            test:
+              testPlans:
+                - path: Missing.xctestplan
+        """, to: "project.yml")
+        let model = try ModelLoader.load(TestEnvironment.options(root: directory.url.path))
+        #expect(try model.scope(scheme: "All").modules == [.project("App"), .project("Lint")])
+        #expect(model.diagnostics.map(\.message) == [
+            "Target App runs the script file scripts/generate.sh, which does not exist.",
+            "Target Lint runs the script file scripts/lint.sh, which does not exist.",
+        ])
+    }
+
     @Test func invalidSpecIsAnErrorNotACrash() throws {
         let directory = try TemporaryDirectory()
         try directory.write("""

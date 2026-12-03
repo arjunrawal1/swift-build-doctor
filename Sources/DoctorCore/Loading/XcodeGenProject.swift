@@ -62,7 +62,23 @@ enum XcodeGenProject {
                 target.configFiles[config] = nil
                 diagnostics.append(Diagnostic("Target \(target.name) uses the configuration file \(file), which does not exist. Its settings are not read."))
             }
+            target.preBuildScripts = withoutMissingScriptFiles(target.preBuildScripts, basePath: basePath, owner: target.name, diagnostics: &diagnostics)
+            target.postCompileScripts = withoutMissingScriptFiles(target.postCompileScripts, basePath: basePath, owner: target.name, diagnostics: &diagnostics)
+            target.postBuildScripts = withoutMissingScriptFiles(target.postBuildScripts, basePath: basePath, owner: target.name, diagnostics: &diagnostics)
+            target.scheme?.testPlans.removeAll { !(basePath + $0.path).exists }
             return target
+        }
+        project.aggregateTargets = project.aggregateTargets.map { target in
+            var target = target
+            target.buildScripts = withoutMissingScriptFiles(target.buildScripts, basePath: basePath, owner: target.name, diagnostics: &diagnostics)
+            target.scheme?.testPlans.removeAll { !(basePath + $0.path).exists }
+            return target
+        }
+        // Test plans do not affect what a build compiles.
+        project.schemes = project.schemes.map { scheme in
+            var scheme = scheme
+            scheme.test?.testPlans.removeAll { !(basePath + $0.path).exists }
+            return scheme
         }
         for (config, file) in project.configFiles where !(basePath + file).exists {
             project.configFiles[config] = nil
@@ -87,6 +103,23 @@ enum XcodeGenProject {
             }
         }
         return diagnostics
+    }
+
+    /// The generator reads a script that is given as a file. A script file that does not
+    /// exist is replaced by an empty script, so that the phase is still there.
+    private static func withoutMissingScriptFiles(
+        _ scripts: [BuildScript],
+        basePath: Path,
+        owner: String,
+        diagnostics: inout [Diagnostic]
+    ) -> [BuildScript] {
+        scripts.map { script in
+            guard case let .path(path) = script.script, !(basePath + path).exists else { return script }
+            var script = script
+            script.script = .script("")
+            diagnostics.append(Diagnostic("Target \(owner) runs the script file \(path), which does not exist."))
+            return script
+        }
     }
 
     private static func describe(_ error: Error) -> String {
