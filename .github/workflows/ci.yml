@@ -41,6 +41,10 @@ jobs:
           "$(swift build --show-bin-path)/swift-doctor" --help
       - name: Output for the fixtures matches Fixtures/expected
         run: Scripts/smoke-test.sh "$(swift build --show-bin-path)/swift-doctor"
+      - name: Repository hygiene & self-scan
+        run: |
+          Scripts/hygiene-check.sh
+          "$(swift build --show-bin-path)/swift-doctor" --blocking error --no-color
       - name: Vendor/ matches upstream plus patches
         run: Scripts/vendor.sh --check
 

@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a crash, incorrect CLI behavior, or project loading failure
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Concise description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: swift-doctor version & platform
+      description: Output of `swift-doctor version`
+      placeholder: "swift-doctor 0.2.0 (macOS arm64)"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Command run and minimal `Package.swift` / `project.yml` / Swift snippet.
+    validations:
+      required: true

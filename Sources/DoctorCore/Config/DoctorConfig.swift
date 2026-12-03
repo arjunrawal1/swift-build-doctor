@@ -165,7 +165,7 @@ public struct DoctorConfig: Sendable, Equatable {
     public var blocking: BlockingLevel
     public var warnings: Bool
     public var scope: String
-    public var base: String
+    public var base: String?
     public var verbose: Bool
     public var respectInlineDisables: Bool
     public var categories: [Pillar: RuleSetting]
@@ -184,7 +184,7 @@ public struct DoctorConfig: Sendable, Equatable {
         blocking: BlockingLevel = .error,
         warnings: Bool = true,
         scope: String = "all",
-        base: String = "origin/main",
+        base: String? = nil,
         verbose: Bool = false,
         respectInlineDisables: Bool = true,
         categories: [Pillar: RuleSetting] = [:],

@@ -80,57 +80,41 @@ public enum TerminalReport {
         // 3. Per-scheme header, Score, pillar breakdown, and top-fix projection.
         for (index, scheme) in report.schemes.enumerated() {
             if index > 0 { lines.append("") }
-            lines.append(style.bold("Swift Doctor — \(report.projectName) (scheme \"\(scheme.scheme)\", \(scheme.configuration))"))
+            if let score = scheme.score, options.color && !options.isCodingAgent {
+                lines.append(contentsOf: renderScoreCard(
+                    projectName: report.projectName,
+                    scheme: scheme,
+                    score: score,
+                    style: style
+                ))
+            } else {
+                lines.append(style.bold("Swift Doctor — \(report.projectName) (scheme \"\(scheme.scheme)\", \(scheme.configuration))"))
 
-            if let score = scheme.score {
-                let scoreText = "\(score.value) / 100 \(score.label.rawValue)"
-                lines.append("Score: \(style.scoreColor(score.label, text: style.bold(scoreText)))")
+                if let score = scheme.score {
+                    let scoreText = "\(score.value) / 100 \(score.label.rawValue)"
+                    lines.append("Score: \(style.scoreColor(score.label, text: style.bold(scoreText)))")
 
-                let pillarParts: [String] = Pillar.allCases.compactMap { pillar in
-                    guard let ps = score.pillars[pillar] else { return nil }
-                    guard ps.applicable, let val = ps.value else {
-                        return "\(pillar.rawValue) n/a"
+                    let pillarParts = formatPillarParts(score: score)
+                    if !pillarParts.isEmpty {
+                        lines.append("  \(pillarParts.joined(separator: " · "))")
                     }
-                    if let basis = ps.basis {
-                        return "\(pillar.rawValue) \(val) (\(basis.rawValue))"
+                    if let timingSummary = formatTimingSummary(calibration: scheme.calibration) {
+                        lines.append(style.dim("  Build timing: \(timingSummary)"))
                     }
-                    return "\(pillar.rawValue) \(val)"
-                }
-                if !pillarParts.isEmpty {
-                    lines.append("  \(pillarParts.joined(separator: " · "))")
-                }
-                if !scheme.calibration.isEmpty {
-                    var timingParts = [String]()
-                    if let cold = scheme.calibration.coldSeconds {
-                        timingParts.append("\(String(format: "%.1f", cold))s cold")
+                    if let projected = score.projected {
+                        let count = projected.after.count
+                        let label = count == 1 ? "Top fix" : "Top \(count) fixes"
+                        lines.append("  \(label) would bring the score to \(projected.value).")
                     }
-                    if let task = scheme.calibration.taskSeconds {
-                        if let par = scheme.calibration.parallelism {
-                            timingParts.append("\(String(format: "%.1f", task))s task (\(String(format: "%.1f", par))× parallelism)")
-                        } else {
-                            timingParts.append("\(String(format: "%.1f", task))s task")
-                        }
+                    if score.acceptedPoints > 0 {
+                        lines.append(style.dim("  Accepted findings hold \(String(format: "%.1f", score.acceptedPoints)) headline pts."))
                     }
-                    if let inc = scheme.calibration.incrementalSeconds {
-                        timingParts.append("\(String(format: "%.1f", inc))s incremental")
+                    for warning in score.warnings {
+                        lines.append("  \(style.yellow("Note:")) \(warning)")
                     }
-                    if !timingParts.isEmpty {
-                        lines.append(style.dim("  Build timing: \(timingParts.joined(separator: " · "))"))
-                    }
+                } else if let reason = scheme.scoreOmittedReason {
+                    lines.append("Score: \(style.dim("omitted (\(reason))"))")
                 }
-                if let projected = score.projected {
-                    let count = projected.after.count
-                    let label = count == 1 ? "Top fix" : "Top \(count) fixes"
-                    lines.append("  \(label) would bring the score to \(projected.value).")
-                }
-                if score.acceptedPoints > 0 {
-                    lines.append(style.dim("  Accepted findings hold \(String(format: "%.1f", score.acceptedPoints)) headline pts."))
-                }
-                for warning in score.warnings {
-                    lines.append("  \(style.yellow("Note:")) \(warning)")
-                }
-            } else if let reason = scheme.scoreOmittedReason {
-                lines.append("Score: \(style.dim("omitted (\(reason))"))")
             }
         }
 
@@ -252,6 +236,97 @@ public enum TerminalReport {
         lines.append(style.dim("Next: \(nextCommands.joined(separator: "  ·  "))"))
 
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func doctorFace(for label: ScoreLabel) -> (eyes: String, mouth: String) {
+        switch label {
+        case .good: return ("◠ ◠", " ▽ ")
+        case .fair: return ("• •", " ─ ")
+        case .poor: return ("x x", " ▽ ")
+        }
+    }
+
+    private static func formatPillarParts(score: HealthScore) -> [String] {
+        Pillar.allCases.compactMap { pillar in
+            guard let ps = score.pillars[pillar] else { return nil }
+            guard ps.applicable, let val = ps.value else {
+                return "\(pillar.rawValue) n/a"
+            }
+            if let basis = ps.basis {
+                return "\(pillar.rawValue) \(val) (\(basis.rawValue))"
+            }
+            return "\(pillar.rawValue) \(val)"
+        }
+    }
+
+    private static func formatTimingSummary(calibration: BuildCalibration) -> String? {
+        guard !calibration.isEmpty else { return nil }
+        var timingParts = [String]()
+        if let cold = calibration.coldSeconds {
+            timingParts.append("\(String(format: "%.1f", cold))s cold")
+        }
+        if let task = calibration.taskSeconds {
+            if let par = calibration.parallelism {
+                timingParts.append("\(String(format: "%.1f", task))s task (\(String(format: "%.1f", par))× parallelism)")
+            } else {
+                timingParts.append("\(String(format: "%.1f", task))s task")
+            }
+        }
+        if let inc = calibration.incrementalSeconds {
+            timingParts.append("\(String(format: "%.1f", inc))s incremental")
+        }
+        return timingParts.isEmpty ? nil : timingParts.joined(separator: " · ")
+    }
+
+    private static func renderScoreCard(
+        projectName: String,
+        scheme: SchemeAnalysis,
+        score: HealthScore,
+        style: Style
+    ) -> [String] {
+        let face = doctorFace(for: score.label)
+        let barWidth = 30
+        let filledWidth = max(0, min(barWidth, Int((Double(score.value) / 100.0 * Double(barWidth)).rounded())))
+        let projectedTarget = score.projected?.value ?? score.value
+        let projectedWidth = max(filledWidth, min(barWidth, Int((Double(projectedTarget) / 100.0 * Double(barWidth)).rounded())))
+        let gainWidth = max(0, projectedWidth - filledWidth)
+        let emptyWidth = max(0, barWidth - filledWidth - gainWidth)
+
+        let bar = style.scoreColor(score.label, text: String(repeating: "█", count: filledWidth))
+            + style.dim(style.scoreColor(score.label, text: String(repeating: "▓", count: gainWidth)))
+            + style.dim(String(repeating: "░", count: emptyWidth))
+
+        var gainSuffix = ""
+        if let projected = score.projected, projected.value > score.value {
+            let delta = projected.value - score.value
+            let count = projected.after.count
+            let fixLabel = count == 1 ? "top fix" : "top \(count) fixes"
+            let projectedLabel = ScoreLabel.from(score: projected.value)
+            gainSuffix = "  " + style.scoreColor(projectedLabel, text: "+\(delta)") + style.dim(" after \(fixLabel) → \(projected.value)")
+        }
+
+        let scoreHeadline = style.scoreColor(score.label, text: style.bold("\(score.value)"))
+            + style.dim(" / 100 ")
+            + style.scoreColor(score.label, text: style.bold(score.label.rawValue))
+            + style.dim("  ·  ")
+            + style.bold(projectName)
+            + style.dim(" (scheme \"\(scheme.scheme)\", \(scheme.configuration))")
+
+        let pillarLine = formatPillarParts(score: score).joined(separator: " · ")
+
+        var out = [
+            "\(style.scoreColor(score.label, text: "┌─────┐"))  \(scoreHeadline)",
+            "\(style.scoreColor(score.label, text: "│ \(face.eyes) │"))  \(bar)\(gainSuffix)",
+            "\(style.scoreColor(score.label, text: "│ \(face.mouth) │"))  \(style.dim(pillarLine))",
+            "\(style.scoreColor(score.label, text: "└─────┘"))" + (formatTimingSummary(calibration: scheme.calibration).map { "  \(style.dim("Build timing: \($0)"))" } ?? ""),
+        ]
+        if score.acceptedPoints > 0 {
+            out.append(style.dim("  Accepted findings hold \(String(format: "%.1f", score.acceptedPoints)) headline pts."))
+        }
+        for warning in score.warnings {
+            out.append("  \(style.yellow("Note:")) \(warning)")
+        }
+        return out
     }
 
     private static func formatCount(_ value: Int) -> String {

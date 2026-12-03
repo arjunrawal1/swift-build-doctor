@@ -29,7 +29,7 @@ import TestSupport
             installCI: true
         ))
         #expect(dry.dryRun == true)
-        #expect(dry.actions.count == 7)
+        #expect(dry.actions.count == 9)
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(".cursor/skills/swift-doctor/SKILL.md").path))
 
         // Real run writes all artifacts cleanly and idempotently.
@@ -40,7 +40,7 @@ import TestSupport
             preCommitHook: true,
             installCI: true
         ))
-        #expect(result.actions.count == 7)
+        #expect(result.actions.count == 9)
 
         let cursorSkill = try String(contentsOf: dir.appendingPathComponent(".cursor/skills/swift-doctor/SKILL.md"), encoding: .utf8)
         let claudeSkill = try String(contentsOf: dir.appendingPathComponent(".claude/skills/swift-doctor/SKILL.md"), encoding: .utf8)
@@ -50,6 +50,16 @@ import TestSupport
         #expect(cursorSkill.contains("swift-doctor --json"))
         #expect(cursorSkill.contains("swift-doctor why"))
 
+        let cursorHooksJSON = try String(contentsOf: dir.appendingPathComponent(".cursor/hooks.json"), encoding: .utf8)
+        let cursorHooksObj = try JSONC.parseNodeObject(cursorHooksJSON)
+        #expect(cursorHooksObj["version"] == .integer(1))
+        #expect(cursorHooksJSON.contains(".cursor/hooks/swift-doctor-check.sh"))
+
+        let claudeSettingsJSON = try String(contentsOf: dir.appendingPathComponent(".claude/settings.json"), encoding: .utf8)
+        _ = try JSONC.parseNodeObject(claudeSettingsJSON)
+        #expect(claudeSettingsJSON.contains(".claude/hooks/swift-doctor-check.sh"))
+        #expect(claudeSettingsJSON.contains("PostToolUse"))
+
         let preCommit = try String(contentsOf: dir.appendingPathComponent(".git/hooks/pre-commit"), encoding: .utf8)
         #expect(preCommit.contains("swift-doctor --staged"))
 
@@ -57,9 +67,11 @@ import TestSupport
         #expect(workflow.contains("arjunrawal1/swift-doctor@v0"))
         #expect(workflow.contains("blocking: none"))
 
-        // Second run is idempotent on pre-commit hook (no duplicate marker blocks).
-        let second = try InstallManager.run(InstallManager.Options(directory: dir.path, preCommitHook: true))
+        // Second run is idempotent on pre-commit hook and agent hook configs.
+        let second = try InstallManager.run(InstallManager.Options(directory: dir.path, agentHooks: true, preCommitHook: true))
         #expect(second.actions.contains { $0.kind == "git-hook:pre-commit" && $0.status == "unchanged" })
+        #expect(second.actions.contains { $0.kind == "agent-hook-config:cursor" && $0.status == "unchanged" })
+        #expect(second.actions.contains { $0.kind == "agent-hook-config:claude" && $0.status == "unchanged" })
     }
 
     // MARK: - 2. ci install | config | upgrade
@@ -120,6 +132,7 @@ import TestSupport
         for rule in RuleRegistry.default.rules {
             let pagePath = dir.appendingPathComponent("rules/\(rule.metadata.id).html").path
             #expect(FileManager.default.fileExists(atPath: pagePath), "Missing rule doc page for \(rule.metadata.id)")
+            #expect(rule.metadata.docs == "https://arjunrawal1.github.io/swift-doctor/rules/\(rule.metadata.id).html")
             #expect(llmsTxt.contains(rule.metadata.id), "llms.txt missing \(rule.metadata.id)")
         }
 
@@ -146,6 +159,11 @@ import TestSupport
         #expect(rendered.contains("Next: "))
         #expect(rendered.contains("swift-doctor why 1"))
         #expect(!rendered.contains("swift-doctor why build/third-party-source::"))
+
+        let colorRendered = TerminalReport.render(report, options: TerminalReport.Options(color: true, isCodingAgent: false))
+        #expect(colorRendered.contains("┌─────┐"))
+        #expect(colorRendered.contains("█"))
+        #expect(colorRendered.contains("swift-doctor why 1"))
     }
 
     @Test func multiSchemeSummaryDeduplicatesSharedFileFindings() throws {

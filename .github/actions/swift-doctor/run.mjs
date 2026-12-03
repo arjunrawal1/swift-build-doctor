@@ -134,12 +134,12 @@ async function githubRequest(url, token, method = "GET", body = undefined) {
   return res.status === 204 ? null : res.json();
 }
 
-async function upsertStickyComment(apiBase, repo, prNumber, token, body) {
+async function upsertStickyComment(apiBase, repo, prNumber, token, body, { createIfMissing = true } = {}) {
   const comments = await githubRequest(`${apiBase}/repos/${repo}/issues/${prNumber}/comments?per_page=100`, token);
   const existing = Array.isArray(comments) ? comments.find((c) => typeof c.body === "string" && c.body.includes(STICKY_MARKER)) : null;
   if (existing) {
     await githubRequest(`${apiBase}/repos/${repo}/issues/comments/${existing.id}`, token, "PATCH", { body });
-  } else {
+  } else if (createIfMissing) {
     await githubRequest(`${apiBase}/repos/${repo}/issues/${prNumber}/comments`, token, "POST", { body });
   }
 }
@@ -300,8 +300,12 @@ async function main() {
 
     if (token && repo) {
       if (prNumber && isTrue(env("INPUT_COMMENT", "true"))) {
+        const hasDiagnostics = Array.isArray(report.diagnostics) && report.diagnostics.length > 0;
+        const commentOnClean = isTrue(env("INPUT_COMMENT_ON_CLEAN", "true"));
         try {
-          await upsertStickyComment(apiBase, repo, prNumber, token, summaryMarkdown);
+          await upsertStickyComment(apiBase, repo, prNumber, token, summaryMarkdown, {
+            createIfMissing: hasDiagnostics || commentOnClean,
+          });
         } catch (err) {
           console.warn(`warning: failed to post PR comment: ${err.message}`);
         }

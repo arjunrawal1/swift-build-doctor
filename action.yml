@@ -1,12 +1,12 @@
 name: Swift Doctor
-description: Run local, offline 6-pillar Swift & Xcode diagnostics and post PR health summaries, inline review comments, and commit status checks.
+description: Run offline, zero-build 6-pillar Swift & Xcode diagnostics and post PR health summaries, inline review comments, and commit status checks.
 branding:
   icon: activity
   color: green
 
 inputs:
   version:
-    description: Release tag of swift-doctor to download (e.g. v0.1.2 or latest).
+    description: Release tag of swift-doctor to download (e.g. v0.2.0 or latest).
     required: false
     default: latest
   binary-path:
@@ -39,6 +39,10 @@ inputs:
     default: ""
   comment:
     description: Post or update a sticky PR summary comment with 6-pillar scores and top fixes.
+    required: false
+    default: "true"
+  comment-on-clean:
+    description: When comment is enabled, whether to post a new comment when the scan finds no issues. Existing comments are still updated.
     required: false
     default: "true"
   review-comments:
@@ -74,13 +78,61 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Resolve swift-doctor binary
+    - name: Resolve release tag and asset
+      id: meta
+      if: ${{ inputs.binary-path == '' }}
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        os=$(uname -s)
+        arch=$(uname -m)
+        case "$os:$arch" in
+          Darwin:*) asset="swift-doctor-macos-universal.tar.gz" ;;
+          Linux:x86_64) asset="swift-doctor-linux-x86_64.tar.gz" ;;
+          Linux:aarch64|Linux:arm64) asset="swift-doctor-linux-aarch64.tar.gz" ;;
+          *) echo "error: unsupported runner platform $os/$arch" >&2; exit 1 ;;
+        esac
+
+        if [ "$INPUT_VERSION" = "latest" ]; then
+          effective=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/arjunrawal1/swift-doctor/releases/latest")
+          tag="${effective##*/}"
+          if [ -z "$tag" ] || [ "$tag" = "releases" ] || [ "$tag" = "latest" ]; then
+            tag="latest"
+          fi
+        else
+          tag="$INPUT_VERSION"
+        fi
+
+        echo "asset=$asset" >> "$GITHUB_OUTPUT"
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        echo "cache_dir=${RUNNER_TEMP:-/tmp}/swift-doctor-bin/${tag}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore cached swift-doctor binary
+      if: ${{ inputs.binary-path == '' && steps.meta.outputs.tag != 'latest' }}
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.meta.outputs.cache_dir }}
+        key: swift-doctor-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.meta.outputs.tag }}
+
+    - name: Restore swift-doctor lint cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/swift-doctor-cache
+        key: swift-doctor-scan-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.meta.outputs.tag || 'custom' }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          swift-doctor-scan-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.meta.outputs.tag || 'custom' }}-
+          swift-doctor-scan-cache-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Resolve and verify swift-doctor binary
       id: resolve
       shell: bash
       env:
         INPUT_BINARY_PATH: ${{ inputs.binary-path }}
-        INPUT_VERSION: ${{ inputs.version }}
-        GH_TOKEN: ${{ inputs.github-token }}
+        RESOLVED_TAG: ${{ steps.meta.outputs.tag }}
+        ASSET: ${{ steps.meta.outputs.asset }}
+        CACHE_DIR: ${{ steps.meta.outputs.cache_dir }}
       run: |
         set -euo pipefail
         if [ -n "$INPUT_BINARY_PATH" ]; then
@@ -92,34 +144,43 @@ runs:
           exit 0
         fi
 
-        os=$(uname -s)
-        arch=$(uname -m)
-        case "$os:$arch" in
-          Darwin:*) asset="swift-doctor-macos-universal.tar.gz" ;;
-          Linux:x86_64) asset="swift-doctor-linux-x86_64.tar.gz" ;;
-          Linux:aarch64|Linux:arm64) asset="swift-doctor-linux-aarch64.tar.gz" ;;
-          *) echo "error: unsupported runner platform $os/$arch" >&2; exit 1 ;;
-        esac
-
-        cache_dir="${RUNNER_TEMP:-/tmp}/swift-doctor-bin/${INPUT_VERSION}"
-        mkdir -p "$cache_dir"
-        if [ ! -x "$cache_dir/swift-doctor" ]; then
-          if [ "$INPUT_VERSION" = "latest" ]; then
-            url="https://github.com/arjunrawal1/swift-doctor/releases/latest/download/${asset}"
+        mkdir -p "$CACHE_DIR"
+        if [ ! -x "$CACHE_DIR/swift-doctor" ]; then
+          if [ "$RESOLVED_TAG" = "latest" ]; then
+            base_url="https://github.com/arjunrawal1/swift-doctor/releases/latest/download"
           else
-            url="https://github.com/arjunrawal1/swift-doctor/releases/download/${INPUT_VERSION}/${asset}"
+            base_url="https://github.com/arjunrawal1/swift-doctor/releases/download/${RESOLVED_TAG}"
           fi
-          curl -fsSL -o "$cache_dir/${asset}" "$url"
-          tar -xzf "$cache_dir/${asset}" -C "$cache_dir"
-          chmod +x "$cache_dir/swift-doctor"
+          curl -fsSL -o "$CACHE_DIR/${ASSET}" "${base_url}/${ASSET}"
+          curl -fsSL -o "$CACHE_DIR/SHA256SUMS.txt" "${base_url}/SHA256SUMS.txt"
+
+          expected=$(awk -v f="$ASSET" '$2 == f || $2 == ("./" f) { print $1; exit }' "$CACHE_DIR/SHA256SUMS.txt")
+          if [ -z "$expected" ]; then
+            echo "error: checksum for ${ASSET} not found in SHA256SUMS.txt" >&2
+            exit 1
+          fi
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual=$(sha256sum "$CACHE_DIR/${ASSET}" | awk '{print $1}')
+          else
+            actual=$(shasum -a 256 "$CACHE_DIR/${ASSET}" | awk '{print $1}')
+          fi
+          if [ "$actual" != "$expected" ]; then
+            echo "error: SHA-256 mismatch for ${ASSET} (expected ${expected}, got ${actual})" >&2
+            exit 1
+          fi
+
+          tar -xzf "$CACHE_DIR/${ASSET}" -C "$CACHE_DIR"
+          chmod +x "$CACHE_DIR/swift-doctor"
+          rm -f "$CACHE_DIR/${ASSET}" "$CACHE_DIR/SHA256SUMS.txt"
         fi
-        echo "binary=$cache_dir/swift-doctor" >> "$GITHUB_OUTPUT"
+        echo "binary=$CACHE_DIR/swift-doctor" >> "$GITHUB_OUTPUT"
 
     - name: Run swift-doctor and report results
       id: run
       shell: bash
       env:
         SWIFT_DOCTOR_BIN: ${{ steps.resolve.outputs.binary }}
+        SWIFT_DOCTOR_CACHE: ${{ runner.temp }}/swift-doctor-cache
         INPUT_DIRECTORY: ${{ inputs.directory }}
         INPUT_SCHEME: ${{ inputs.scheme }}
         INPUT_CONFIGURATION: ${{ inputs.configuration }}
@@ -127,8 +188,17 @@ runs:
         INPUT_BLOCKING: ${{ inputs.blocking }}
         INPUT_BASE: ${{ inputs.base }}
         INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_COMMENT_ON_CLEAN: ${{ inputs.comment-on-clean }}
         INPUT_REVIEW_COMMENTS: ${{ inputs.review-comments }}
         INPUT_COMMIT_STATUS: ${{ inputs.commit-status }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         node "${{ github.action_path }}/.github/actions/swift-doctor/run.mjs"
+
+    - name: Save swift-doctor lint cache
+      if: always()
+      uses: actions/cache/save@v4
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/swift-doctor-cache
+        key: swift-doctor-scan-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.meta.outputs.tag || 'custom' }}-${{ github.run_id }}-${{ github.run_attempt }}

@@ -225,7 +225,7 @@ struct AnalyzeCommand: ParsableCommand {
                 ? try GitDiffScope.compute(
                     root: effectiveRoot,
                     staged: staged || effectiveMode == "staged",
-                    base: base,
+                    base: base ?? config.base,
                     includeUntracked: includeUntracked
                 )
                 : nil

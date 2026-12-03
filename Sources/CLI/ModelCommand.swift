@@ -15,13 +15,17 @@ struct ModelCommand: ParsableCommand {
     @Option(help: "What to list.")
     var list: ModelListing.Kind = .modules
 
+    @Flag(name: .long, help: "Emit JSON output (alias for --format json).")
+    var json = false
+
     @Flag(name: .long, inversion: .prefixedNo, help: "Force ANSI colors on or off.")
     var color: Bool?
 
     func run() throws {
-        try reportingErrors(format: input.format) {
+        let effectiveFormat: OutputFormat = json ? .json : input.format
+        try reportingErrors(format: effectiveFormat) {
             let (model, summary) = try input.load()
-            switch input.format {
+            switch effectiveFormat {
             case .terminal:
                 print(ModelListing.text(list, model: model, summary: summary), terminator: "")
             case .json:
