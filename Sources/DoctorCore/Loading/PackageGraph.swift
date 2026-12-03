@@ -46,17 +46,23 @@ struct PackageGraph {
         var pending = [Pending]()
         var scheduled = Set<String>()
 
-        func schedule(identity: String, localDirectory: String?, into pending: inout [Pending], graph: inout PackageGraph) {
+        func schedule(
+            identity: String,
+            directory: String?,
+            origin: ModuleOrigin,
+            into pending: inout [Pending],
+            graph: inout PackageGraph
+        ) {
             guard !scheduled.contains(identity), !graph.missing.contains(identity), !graph.unpinned.contains(identity) else { return }
-            if let localDirectory, !Paths.isFile("\(localDirectory)/Package.swift") {
-                graph.unreadable.insert(identity)
-                graph.diagnostics.append(Diagnostic("The local package at \(localDirectory) has no Package.swift. It is left out."))
+            if let directory {
+                guard Paths.isFile("\(directory)/Package.swift") else {
+                    graph.unreadable.insert(identity)
+                    graph.diagnostics.append(Diagnostic("The package at \(directory) has no Package.swift. It is left out."))
+                    scheduled.insert(identity)
+                    return
+                }
                 scheduled.insert(identity)
-                return
-            }
-            if let localDirectory {
-                scheduled.insert(identity)
-                pending.append(Pending(identity: identity, directory: localDirectory, origin: .localPackage))
+                pending.append(Pending(identity: identity, directory: directory, origin: origin))
             } else if let pinned = graph.pinned, !pinned.contains(identity) {
                 graph.unpinned.insert(identity)
             } else if let directory = graph.checkouts.directory(for: identity) {
@@ -70,12 +76,18 @@ struct PackageGraph {
         // Local packages go first: a local package replaces a remote one with the same identity.
         for reference in references {
             if case let .local(directory) = reference {
-                schedule(identity: PackageIdentity.from(directory: directory), localDirectory: directory, into: &pending, graph: &self)
+                schedule(
+                    identity: PackageIdentity.from(directory: directory),
+                    directory: directory,
+                    origin: .localPackage,
+                    into: &pending,
+                    graph: &self
+                )
             }
         }
         for reference in references {
             if case let .remote(identity, _) = reference {
-                schedule(identity: identity, localDirectory: nil, into: &pending, graph: &self)
+                schedule(identity: identity, directory: nil, origin: .remotePackage, into: &pending, graph: &self)
             }
         }
 
@@ -98,9 +110,16 @@ struct PackageGraph {
                     requestedTraits[dependency.identity, default: []].formUnion(dependency.requestedTraits)
                     switch dependency.location {
                     case let .fileSystem(path):
-                        schedule(identity: dependency.identity, localDirectory: Paths.normalize(path), into: &pending, graph: &self)
+                        // A path dependency declared inside a remote checkout belongs to that checkout.
+                        schedule(
+                            identity: dependency.identity,
+                            directory: Paths.normalize(path),
+                            origin: package.origin,
+                            into: &pending,
+                            graph: &self
+                        )
                     case .remote:
-                        schedule(identity: dependency.identity, localDirectory: nil, into: &pending, graph: &self)
+                        schedule(identity: dependency.identity, directory: nil, origin: .remotePackage, into: &pending, graph: &self)
                     }
                 }
             }

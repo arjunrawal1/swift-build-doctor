@@ -1,0 +1,21 @@
+# A remote package whose manifest declares path dependencies inside its own checkout:
+# one linked by the library, and one used only by its tests.
+name: NestedCheckout
+packages:
+  MetricKit:
+    url: https://github.com/example/metric-kit.git
+    from: 1.0.0
+targets:
+  App:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: App
+    dependencies:
+      - package: MetricKit
+schemes:
+  App:
+    build:
+      targets:
+        App: all

@@ -62,6 +62,7 @@ outputs sample-app Sample sample-app/Sample.Sample.xcodeproj report.txt files.tx
 outputs synchronized-folders Notes synchronized-folders/Notes report.txt modules.txt files.txt
 outputs spec-brace-globs Tool spec-brace-globs/Tool report.txt files.txt
 outputs spec-repeated-keys App spec-repeated-keys/App report.txt
+outputs nested-checkout-package App nested-checkout-package/App report.txt modules.txt packages.txt
 
 # Errors: exit code 2, a message on standard error, and JSON that says so when asked.
 status=0

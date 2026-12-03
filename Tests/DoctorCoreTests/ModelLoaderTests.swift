@@ -407,6 +407,23 @@ import TestSupport
         #expect(summary.unresolvedDependencies.map(\.dependency) == [UnresolvedDependency(name: "Lib", package: "lib")])
     }
 
+    @Test func nestedPathPackagesInsideARemoteCheckoutAreRemote() throws {
+        let model = try ModelLoader.load(TestEnvironment.options(fixture: "nested-checkout-package"))
+        #expect(model.diagnostics.isEmpty)
+        #expect(model.packages.map(\.identity) == ["metric-kit", "metricsupport", "metrictestsupport"])
+        #expect(model.packages.allSatisfy { $0.origin == .remotePackage })
+
+        let summary = ScopeSummary(model: model, scope: try model.scope(scheme: "App"))
+        #expect(summary.modules.map(\.id.description) == [
+            "project:App", "metric-kit:MetricKit", "metricsupport:MetricSupport",
+        ])
+        #expect(summary.modules.first { $0.id == ModuleID(package: "metricsupport", name: "MetricSupport") }?.origin == .remotePackage)
+        #expect(summary.byOrigin[.localPackage] == nil)
+        #expect(summary.byOrigin[.remotePackage] == SourceStatistics(swiftFiles: 2, swiftLines: 12, cFamilyFiles: 0))
+        #expect(summary.packages.map(\.identity) == ["metric-kit", "metricsupport"])
+        #expect(summary.packages.allSatisfy { $0.origin == .remotePackage })
+    }
+
     @Test func evaluatingAManifestLeavesThePackageUntouched() throws {
         try #require(TestEnvironment.swiftPath != nil, "This test needs a Swift toolchain to evaluate manifests.")
         let directory = try TemporaryDirectory()
@@ -419,5 +436,40 @@ import TestSupport
         let loader = ManifestLoader(swiftPath: TestEnvironment.swiftPath, cacheDirectory: nil)
         #expect(try loader.load(packageDirectory: directory.url.path).name == "Clean")
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.url.path) == ["Package.swift"])
+    }
+
+    @Test func evaluatingAManifestLeavesGitIndexUntouched() throws {
+        let swiftPath = try #require(TestEnvironment.swiftPath, "This test needs a Swift toolchain to evaluate manifests.")
+        let gitPath = try #require(Subprocess.find("git"), "This test needs git.")
+        let directory = try TemporaryDirectory()
+        try directory.write("""
+        // swift-tools-version:5.9
+        import PackageDescription
+        let package = Package(name: "CleanGit", targets: [.target(name: "CleanGit")])
+        """, to: "Package.swift")
+        try directory.write("let value = 1\n", to: "Sources/CleanGit/Value.swift")
+
+        let root = directory.url.path
+        #expect(try Subprocess.run(gitPath, ["init", "-q"], workingDirectory: root).succeeded)
+        #expect(try Subprocess.run(gitPath, ["add", "."], workingDirectory: root).succeeded)
+        #expect(try Subprocess.run(
+            gitPath,
+            ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"],
+            workingDirectory: root
+        ).succeeded)
+
+        // Advance Package.swift's mtime so a normal git status would want to refresh .git/index.
+        let future = Date().addingTimeInterval(2)
+        try FileManager.default.setAttributes([.modificationDate: future], ofItemAtPath: "\(root)/Package.swift")
+
+        let indexPath = "\(root)/.git/index"
+        let before = try FileManager.default.attributesOfItem(atPath: indexPath)
+
+        let loader = ManifestLoader(swiftPath: swiftPath, cacheDirectory: nil)
+        #expect(try loader.load(packageDirectory: root).name == "CleanGit")
+
+        let after = try FileManager.default.attributesOfItem(atPath: indexPath)
+        #expect(after[.modificationDate] as? Date == before[.modificationDate] as? Date)
+        #expect(after[.systemFileNumber] as? NSNumber == before[.systemFileNumber] as? NSNumber)
     }
 }
