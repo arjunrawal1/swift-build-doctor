@@ -2,7 +2,7 @@
 # Renders Formula/swift-doctor.rb from a release version and tarball SHA-256 checksums.
 #
 #   Scripts/render-homebrew-formula.sh \
-#     --version 0.1.2 \
+#     --version 0.2.0 \
 #     --macos-sha256 <sha256> \
 #     --linux-x64-sha256 <sha256> \
 #     --linux-arm64-sha256 <sha256> \
