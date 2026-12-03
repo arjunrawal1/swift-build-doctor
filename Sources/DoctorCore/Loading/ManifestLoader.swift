@@ -73,7 +73,8 @@ struct ManifestLoader: Sendable {
         let result = try Subprocess.run(
             swiftPath,
             ["package", "--scratch-path", scratch.path, "dump-package"],
-            workingDirectory: packageDirectory
+            workingDirectory: packageDirectory,
+            timeout: 120
         )
         guard result.succeeded else {
             let detail = result.errorText.split(separator: "\n").first.map(String.init) ?? "exit code \(result.exitCode)"

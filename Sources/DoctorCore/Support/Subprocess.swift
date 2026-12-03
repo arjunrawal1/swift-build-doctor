@@ -5,11 +5,16 @@ struct SubprocessResult: Sendable {
     let exitCode: Int32
     let standardOutput: Data
     let standardError: Data
+    /// `true` when the command was stopped because it ran longer than allowed.
+    var timedOut = false
 
-    var succeeded: Bool { exitCode == 0 }
+    var succeeded: Bool { exitCode == 0 && !timedOut }
 
     var errorText: String {
-        String(decoding: standardError, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        if timedOut {
+            return "the command did not finish in time"
+        }
+        return String(decoding: standardError, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -29,12 +34,33 @@ enum Subprocess {
     }
 
     /// Runs an executable and collects its output. Standard input is empty.
+    ///
+    /// Output goes to temporary files, not pipes: a pipe stays open for as long as any
+    /// process the command started holds it, which can be longer than the command runs, and
+    /// reading two pipes needs a second thread. A command that runs longer than `timeout`
+    /// seconds is stopped.
     static func run(
         _ executable: String,
         _ arguments: [String],
         workingDirectory: String? = nil,
-        environment: [String: String]? = nil
+        environment: [String: String]? = nil,
+        timeout: TimeInterval = 300
     ) throws -> SubprocessResult {
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-build-doctor-run-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let outputURL = scratch.appendingPathComponent("stdout")
+        let errorURL = scratch.appendingPathComponent("stderr")
+        _ = FileManager.default.createFile(atPath: outputURL.path, contents: nil)
+        _ = FileManager.default.createFile(atPath: errorURL.path, contents: nil)
+        let output = try FileHandle(forWritingTo: outputURL)
+        let error = try FileHandle(forWritingTo: errorURL)
+        defer {
+            try? output.close()
+            try? error.close()
+        }
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -44,47 +70,29 @@ enum Subprocess {
         if let environment {
             process.environment = environment
         }
-        let output = Pipe()
-        let error = Pipe()
         process.standardOutput = output
         process.standardError = error
         process.standardInput = FileHandle.nullDevice
 
+        let finished = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in finished.signal() }
         try process.run()
 
-        // Both pipes are drained while the process runs, so a full pipe cannot block it.
-        let errorBuffer = LockedBuffer()
-        let group = DispatchGroup()
-        group.enter()
-        DispatchQueue.global().async {
-            errorBuffer.set(error.fileHandleForReading.readDataToEndOfFile())
-            group.leave()
+        var timedOut = false
+        if finished.wait(timeout: .now() + timeout) == .timedOut {
+            timedOut = true
+            process.terminate()
+            if finished.wait(timeout: .now() + 5) == .timedOut {
+                kill(process.processIdentifier, SIGKILL)
+                finished.wait()
+            }
         }
-        let outputData = output.fileHandleForReading.readDataToEndOfFile()
-        group.wait()
-        process.waitUntilExit()
 
         return SubprocessResult(
             exitCode: process.terminationStatus,
-            standardOutput: outputData,
-            standardError: errorBuffer.get()
+            standardOutput: (try? Data(contentsOf: outputURL)) ?? Data(),
+            standardError: (try? Data(contentsOf: errorURL)) ?? Data(),
+            timedOut: timedOut
         )
-    }
-}
-
-private final class LockedBuffer: @unchecked Sendable {
-    private let lock = NSLock()
-    private var data = Data()
-
-    func set(_ newValue: Data) {
-        lock.lock()
-        data = newValue
-        lock.unlock()
-    }
-
-    func get() -> Data {
-        lock.lock()
-        defer { lock.unlock() }
-        return data
     }
 }
