@@ -4,11 +4,44 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Overview — swift-doctor</title>
-  <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta name="description" content="Free ($0 USD, MIT), offline-by-default 6-pillar health diagnostic CLI for Swift, SwiftUI, and Xcode codebases with 54 rules and a 0-100 health score.">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/">
   <meta property="og:title" content="Overview — swift-doctor">
-  <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:description" content="Free ($0 USD, MIT), offline-by-default 6-pillar health diagnostic CLI for Swift, SwiftUI, and Xcode codebases with 54 rules and a 0-100 health score.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Overview — swift-doctor">
+  <meta name="twitter:description" content="Free ($0 USD, MIT), offline-by-default 6-pillar health diagnostic CLI for Swift, SwiftUI, and Xcode codebases with 54 rules and a 0-100 health score.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
   <link rel="stylesheet" href="styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "swift-doctor",
+  "description": "Free, offline-by-default 6-pillar health diagnostic CLI for Swift, SwiftUI, and Xcode codebases with 54 rules and a 0-100 health score.",
+  "url": "https://arjunrawal1.github.io/swift-doctor/",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "macOS, Linux",
+  "softwareVersion": "0.2.0",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "downloadUrl": "https://github.com/arjunrawal1/swift-doctor/releases/latest",
+  "codeRepository": "https://github.com/arjunrawal1/swift-doctor",
+  "author": {
+    "@type": "Person",
+    "name": "Arjun Rawal",
+    "url": "https://github.com/arjunrawal1"
+  }
+}
+  </script>
 </head>
 <body>
   <header class="site-header">
@@ -20,7 +53,9 @@
           <a href="rules/index.html">Rules (54)</a>
           <a href="cli.html">CLI</a>
           <a href="configuration.html">Config</a>
-          <a href="ci.html">CI Action</a>
+          <a href="ci.html">CI</a>
+          <a href="compare.html">Compare</a>
+          <a href="faq.html">FAQ</a>
           <a href="corpus.html">Corpus</a>
           <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
       </nav>
@@ -28,12 +63,22 @@
   </header>
   <main class="container content">
     <h1>swift-doctor</h1>
-<p class="lead">A fast, offline-by-default diagnostic CLI that scores Swift and Xcode codebases from 0 to 100 across six outcome-driven pillars — with zero build required and zero telemetry.</p>
-<pre><code># Run directly via npx (prebuilt native binary, no install script)
+<p class="lead"><strong>swift-doctor</strong> is a free ($0 USD, MIT-licensed), offline-by-default diagnostic CLI that scores Swift, SwiftUI, and Xcode codebases from 0 to 100 across six outcome-driven pillars (54 rules) — with zero builds required and zero telemetry.</p>
+<pre><code># Run directly via npx (prebuilt native binary for macOS universal &amp; Linux x86_64/arm64)
 npx -y swift-doctor@latest
 
-# Or install via Homebrew (macOS universal &amp; Linux x86_64/arm64)
+# Or install via Homebrew
 brew install arjunrawal1/tap/swift-doctor</code></pre>
+<h2>At a Glance</h2>
+<div class="table-wrap"><table>
+  <tbody>
+    <tr><th>Price &amp; License</th><td>Free ($0 USD) · MIT open-source license · No account, API key, or usage limits</td></tr>
+    <tr><th>Supported Projects</th><td>XcodeGen (<code>project.yml</code>), <code>.xcodeproj</code>, and standalone SwiftPM (<code>Package.swift</code>)</td></tr>
+    <tr><th>Platforms</th><td>macOS universal (<code>arm64</code> + <code>x86_64</code>) and static Linux (<code>x86_64</code> + <code>aarch64</code>)</td></tr>
+    <tr><th>Privacy &amp; Network</th><td>100% local and offline by default · zero telemetry · opt-in <code>--fetch</code> / <code>--online</code></td></tr>
+    <tr><th>Typical Scan Speed</th><td>0.04s–0.53s warm cache across 44–3,044 Swift files (measured on 5 pinned open-source repos)</td></tr>
+  </tbody>
+</table></div>
 <h2>Six Pillars, 54 Starter Rules</h2>
 <div class="table-wrap"><table>
   <thead><tr><th>Pillar</th><th>Namespace</th><th>Weight</th><th>Rules</th></tr></thead>
@@ -52,12 +97,20 @@ brew install arjunrawal1/tap/swift-doctor</code></pre>
   <li><strong>Honest local 0–100 score:</strong> weighted mean across active applicable pillars with top-3 fix score projections and transparent JSON math.</li>
   <li><strong>Built for engineers and coding agents:</strong> concise terminal reports, <code>why &lt;file:line&gt;</code> code frames, schema-validated JSON, <code>swift-doctor install</code> agent skills, and a drop-in GitHub Action.</li>
 </ul>
+<h2>Guides &amp; Comparisons</h2>
+<ul>
+  <li><a href="compare.html">swift-doctor vs SwiftLint, Periphery, SwiftFormat, and Xcode Static Analyzer (2026) →</a></li>
+  <li><a href="guides/slow-xcode-builds.html">How to Find and Fix Slow Xcode &amp; Swift Builds Without Compiling →</a></li>
+  <li><a href="guides/swiftui-concurrency-ci.html">How to Catch SwiftUI Performance &amp; Swift 6 Concurrency Bugs in CI →</a></li>
+  <li><a href="guides/coding-agents.html">How to Run Automated Swift Code Health Checks in Cursor, Claude Code, and Codex →</a></li>
+  <li><a href="faq.html">Frequently Asked Questions →</a></li>
+</ul>
 <p><a href="quick-start.html">Read the Quick Start →</a> · <a href="rules/index.html">Browse all 54 rules →</a> · <a href="corpus.html">View Open-Source Corpus scores →</a></p>
   </main>
   <footer class="site-footer">
     <div class="container">
-      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="compare.html">Compare</a> · <a href="faq.html">FAQ</a> · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
     </div>
   </footer>
 </body>

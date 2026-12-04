@@ -4,11 +4,65 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>correctness/foreach-unstable-id — swift-doctor</title>
-  <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta name="description" content="correctness/foreach-unstable-id: ForEach uses unstable identity (offset, indices, or UUID()). Conform elements to Identifiable with a stable identifier instead of keying ForEach by offset, index, or UUID().">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/rules/correctness/foreach-unstable-id.html">
   <meta property="og:title" content="correctness/foreach-unstable-id — swift-doctor">
-  <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:description" content="correctness/foreach-unstable-id: ForEach uses unstable identity (offset, indices, or UUID()). Conform elements to Identifiable with a stable identifier instead of keying ForEach by offset, index, or UUID().">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/rules/correctness/foreach-unstable-id.html">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="correctness/foreach-unstable-id — swift-doctor">
+  <meta name="twitter:description" content="correctness/foreach-unstable-id: ForEach uses unstable identity (offset, indices, or UUID()). Conform elements to Identifiable with a stable identifier instead of keying ForEach by offset, index, or UUID().">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
   <link rel="stylesheet" href="../../styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "correctness/foreach-unstable-id — ForEach uses unstable identity (offset, indices, or UUID())",
+  "description": "Keying ForEach by `.offset`, `.indices`, or a freshly generated `UUID()` corrupts row state, breaks animations, and can crash on insertions or deletions. Dynamic, stateful, animated, or mutating loops are reported as `error`; simple static read-only presentational `.offset`/`.indices` loops are reported as `warn`. Conform elements to Identifiable with a stable identifier instead of keying ForEach by offset, index, or UUID().",
+  "url": "https://arjunrawal1.github.io/swift-doctor/rules/correctness/foreach-unstable-id.html",
+  "datePublished": "2026-11-25",
+  "dateModified": "2026-12-03",
+  "author": {
+    "@type": "Person",
+    "name": "Arjun Rawal",
+    "url": "https://github.com/arjunrawal1"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "swift-doctor",
+    "url": "https://arjunrawal1.github.io/swift-doctor/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "swift-doctor",
+      "item": "https://arjunrawal1.github.io/swift-doctor/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Rules",
+      "item": "https://arjunrawal1.github.io/swift-doctor/rules/index.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "correctness/foreach-unstable-id",
+      "item": "https://arjunrawal1.github.io/swift-doctor/rules/correctness/foreach-unstable-id.html"
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <header class="site-header">
@@ -20,7 +74,9 @@
           <a href="../../rules/index.html" class="active">Rules (54)</a>
           <a href="../../cli.html">CLI</a>
           <a href="../../configuration.html">Config</a>
-          <a href="../../ci.html">CI Action</a>
+          <a href="../../ci.html">CI</a>
+          <a href="../../compare.html">Compare</a>
+          <a href="../../faq.html">FAQ</a>
           <a href="../../corpus.html">Corpus</a>
           <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
       </nav>
@@ -30,7 +86,7 @@
     <p class="breadcrumb"><a href="../index.html">Rules</a> / Correctness / <code>foreach-unstable-id</code></p>
 <h1><code>correctness/foreach-unstable-id</code></h1>
 <p class="lead">ForEach uses unstable identity (offset, indices, or UUID())</p>
-<table>
+<div class="table-wrap"><table>
   <tbody>
     <tr><th>Pillar</th><td>Correctness</td></tr>
     <tr><th>Default Severity</th><td><span class="sev sev-error">error</span></td></tr>
@@ -42,7 +98,7 @@
     <tr><th>Fix Kinds</th><td><code>use-stable-id</code></td></tr>
     <tr><th>Since</th><td>0.1.0</td></tr>
   </tbody>
-</table>
+</table></div>
 <h2>Why It Matters</h2>
 <p>Keying ForEach by `.offset`, `.indices`, or a freshly generated `UUID()` corrupts row state, breaks animations, and can crash on insertions or deletions. Dynamic, stateful, animated, or mutating loops are reported as `error`; simple static read-only presentational `.offset`/`.indices` loops are reported as `warn`.</p>
 <h2>How To Fix</h2>
@@ -55,8 +111,8 @@ swift-doctor rules set correctness/foreach-unstable-id error</code></pre>
   </main>
   <footer class="site-footer">
     <div class="container">
-      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="../../llms.txt">llms.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="../../compare.html">Compare</a> · <a href="../../faq.html">FAQ</a> · <a href="../../llms.txt">llms.txt</a> · <a href="../../llms-full.txt">llms-full.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
     </div>
   </footer>
 </body>

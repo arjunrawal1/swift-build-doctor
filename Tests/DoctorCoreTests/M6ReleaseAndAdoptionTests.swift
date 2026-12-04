@@ -123,17 +123,74 @@ import TestSupport
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("cli.html").path))
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("configuration.html").path))
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("ci.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("compare.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("faq.html").path))
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("corpus.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("guides/slow-xcode-builds.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("guides/swiftui-concurrency-ci.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("guides/coding-agents.html").path))
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("rules/index.html").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("robots.txt").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("sitemap.xml").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("llms.txt").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("llms-full.txt").path))
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("schemas/doctor.config.schema.json").path))
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("schemas/report.schema.json").path))
 
         let llmsTxt = try String(contentsOf: dir.appendingPathComponent("llms.txt"), encoding: .utf8)
+        let llmsFullTxt = try String(contentsOf: dir.appendingPathComponent("llms-full.txt"), encoding: .utf8)
+        #expect(llmsTxt.contains("compare.html"))
+        #expect(llmsTxt.contains("faq.html"))
+        #expect(llmsTxt.contains("llms-full.txt"))
+        #expect(llmsFullTxt.contains("schemaVersion: 1"))
+
         for rule in RuleRegistry.default.rules {
             let pagePath = dir.appendingPathComponent("rules/\(rule.metadata.id).html").path
             #expect(FileManager.default.fileExists(atPath: pagePath), "Missing rule doc page for \(rule.metadata.id)")
             #expect(rule.metadata.docs == "https://arjunrawal1.github.io/swift-doctor/rules/\(rule.metadata.id).html")
             #expect(llmsTxt.contains(rule.metadata.id), "llms.txt missing \(rule.metadata.id)")
+            #expect(llmsFullTxt.contains(rule.metadata.id), "llms-full.txt missing \(rule.metadata.id)")
+        }
+
+        let robotsTxt = try String(contentsOf: dir.appendingPathComponent("robots.txt"), encoding: .utf8)
+        for token in ["OAI-SearchBot", "ChatGPT-User", "GPTBot", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended", "Applebot-Extended"] {
+            #expect(robotsTxt.contains("User-agent: \(token)"))
+        }
+        #expect(robotsTxt.contains("Sitemap: \(DocsGenerator.siteBaseURL)/sitemap.xml"))
+
+        let sitemap = try String(contentsOf: dir.appendingPathComponent("sitemap.xml"), encoding: .utf8)
+        #expect(sitemap.contains("<loc>\(DocsGenerator.siteBaseURL)/</loc>"))
+        #expect(sitemap.contains("<loc>\(DocsGenerator.siteBaseURL)/compare.html</loc>"))
+        #expect(sitemap.contains("<loc>\(DocsGenerator.siteBaseURL)/faq.html</loc>"))
+        #expect(sitemap.contains("<loc>\(DocsGenerator.siteBaseURL)/guides/slow-xcode-builds.html</loc>"))
+        #expect(sitemap.contains("<lastmod>2026-11-25</lastmod>"))
+        #expect(sitemap.contains("<lastmod>2026-12-03</lastmod>"))
+        #expect(sitemap.contains("<lastmod>2026-12-04</lastmod>"))
+
+        let indexHTML = try String(contentsOf: dir.appendingPathComponent("index.html"), encoding: .utf8)
+        #expect(indexHTML.contains(#"<link rel="canonical" href="\#(DocsGenerator.siteBaseURL)/">"#))
+        #expect(indexHTML.contains("$0 USD"))
+        #expect(indexHTML.contains(#""@type": "SoftwareApplication""#))
+        #expect(indexHTML.contains(#""price": "0""#))
+
+        let faqHTML = try String(contentsOf: dir.appendingPathComponent("faq.html"), encoding: .utf8)
+        #expect(faqHTML.contains(#"<link rel="canonical" href="\#(DocsGenerator.siteBaseURL)/faq.html">"#))
+        #expect(faqHTML.contains(#""@type": "FAQPage""#))
+
+        let compareHTML = try String(contentsOf: dir.appendingPathComponent("compare.html"), encoding: .utf8)
+        #expect(compareHTML.contains(#"<link rel="canonical" href="\#(DocsGenerator.siteBaseURL)/compare.html">"#))
+        #expect(compareHTML.contains("SwiftLint"))
+        #expect(compareHTML.contains("Periphery"))
+        #expect(compareHTML.contains(#""@type": "TechArticle""#))
+
+        for rel in ["index.html", "compare.html", "faq.html", "guides/slow-xcode-builds.html", "guides/swiftui-concurrency-ci.html", "guides/coding-agents.html", "rules/build/third-party-source.html"] {
+            let html = try String(contentsOf: dir.appendingPathComponent(rel), encoding: .utf8)
+            let blocks = Self.extractJSONLDBlocks(from: html)
+            #expect(!blocks.isEmpty, "Expected JSON-LD on \(rel)")
+            for block in blocks {
+                let data = try #require(block.data(using: .utf8))
+                _ = try JSONSerialization.jsonObject(with: data)
+            }
         }
 
         let corpusHTML = try String(contentsOf: dir.appendingPathComponent("corpus.html"), encoding: .utf8)
@@ -309,6 +366,20 @@ import TestSupport
         #expect(renderedRuby.contains("swift-doctor-linux-x86_64.tar.gz"))
         #expect(renderedRuby.contains("swift-doctor-linux-aarch64.tar.gz"))
         #expect(renderedRuby.contains("rules list --no-color"))
+    }
+
+    private static func extractJSONLDBlocks(from html: String) -> [String] {
+        let marker = #"<script type="application/ld+json">"#
+        let endMarker = "</script>"
+        var results = [String]()
+        var searchStart = html.startIndex
+        while let openRange = html.range(of: marker, range: searchStart..<html.endIndex),
+              let closeRange = html.range(of: endMarker, range: openRange.upperBound..<html.endIndex)
+        {
+            results.append(String(html[openRange.upperBound..<closeRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines))
+            searchStart = closeRange.upperBound
+        }
+        return results
     }
 
     private static func findBinary() -> String? {

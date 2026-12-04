@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>swift-doctor vs SwiftLint, Periphery, SwiftFormat &amp; Xcode Static Analyzer (2026) — swift-doctor</title>
+  <meta name="description" content="Honest 2026 comparison of swift-doctor vs SwiftLint, Periphery, SwiftFormat, and Xcode Static Analyzer — features, build requirements, limits, and how they complement each other.">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/compare.html">
+  <meta property="og:title" content="swift-doctor vs SwiftLint, Periphery, SwiftFormat &amp; Xcode Static Analyzer (2026) — swift-doctor">
+  <meta property="og:description" content="Honest 2026 comparison of swift-doctor vs SwiftLint, Periphery, SwiftFormat, and Xcode Static Analyzer — features, build requirements, limits, and how they complement each other.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/compare.html">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="swift-doctor vs SwiftLint, Periphery, SwiftFormat &amp; Xcode Static Analyzer (2026) — swift-doctor">
+  <meta name="twitter:description" content="Honest 2026 comparison of swift-doctor vs SwiftLint, Periphery, SwiftFormat, and Xcode Static Analyzer — features, build requirements, limits, and how they complement each other.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "swift-doctor vs SwiftLint, Periphery, SwiftFormat, and Xcode Static Analyzer (2026)",
+  "description": "Side-by-side comparison of Swift and Xcode static analysis, build-time diagnostics, dead-code, and formatting tools.",
+  "url": "https://arjunrawal1.github.io/swift-doctor/compare.html",
+  "datePublished": "2026-12-04",
+  "dateModified": "2026-12-04",
+  "author": {
+    "@type": "Person",
+    "name": "Arjun Rawal",
+    "url": "https://github.com/arjunrawal1"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "swift-doctor",
+    "url": "https://arjunrawal1.github.io/swift-doctor/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "swift-doctor",
+      "item": "https://arjunrawal1.github.io/swift-doctor/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Compare",
+      "item": "https://arjunrawal1.github.io/swift-doctor/compare.html"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="index.html">Overview</a>
+          <a href="quick-start.html">Quick Start</a>
+          <a href="rules/index.html">Rules (54)</a>
+          <a href="cli.html">CLI</a>
+          <a href="configuration.html">Config</a>
+          <a href="ci.html">CI</a>
+          <a href="compare.html" class="active">Compare</a>
+          <a href="faq.html">FAQ</a>
+          <a href="corpus.html">Corpus</a>
+          <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <h1>swift-doctor vs SwiftLint, Periphery, SwiftFormat, and Xcode Static Analyzer (2026)</h1>
+<p class="lead"><strong>swift-doctor</strong> is not a drop-in replacement for style linters or formatters — it is a zero-build 0–100 Swift &amp; Xcode health scanner focused on build speed, SwiftUI performance, Swift 6 concurrency, security, and accessibility. Most teams run <code>swift-doctor</code> alongside SwiftFormat, SwiftLint, or Periphery.</p>
+<p class="muted"><em>Disclosure: This comparison is maintained by the swift-doctor project and reviewed against current public capabilities in 2026. Every tool below has clear strengths, and we state where other tools are the better pick.</em></p>
+<h2>Feature &amp; Capability Comparison (2026)</h2>
+<div class="table-wrap"><table>
+  <thead>
+    <tr>
+      <th>Tool</th>
+      <th>Primary Focus</th>
+      <th>Needs Full Build?</th>
+      <th>Xcode Build-Time Diagnostics</th>
+      <th>SwiftUI / Concurrency / Sec / A11y</th>
+      <th>Code Formatting &amp; Style</th>
+      <th>Platforms</th>
+      <th>Price / License</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>swift-doctor</strong></td>
+      <td>6-pillar repo health score (54 rules) + agent &amp; CI loop</td>
+      <td><strong>No</strong> (static + optional <code>--build-log</code>)</td>
+      <td><strong>Yes</strong> (11 rules: XCFrameworks, Run Scripts, Debug settings, fanout, logs)</td>
+      <td><strong>Yes</strong> (43 SwiftSyntax + plist rules)</td>
+      <td>No (intentionally excluded)</td>
+      <td>macOS universal &amp; Linux static</td>
+      <td>Free ($0 USD) · MIT</td>
+    </tr>
+    <tr>
+      <td><strong>SwiftLint</strong></td>
+      <td>Configurable Swift style, conventions &amp; ~200 lint rules</td>
+      <td>No (syntax rules); Yes (analyzer rules)</td>
+      <td>No</td>
+      <td>Partial (custom regex / opt-in rules)</td>
+      <td><strong>Yes</strong> (primary strength)</td>
+      <td>macOS &amp; Linux</td>
+      <td>Free ($0 USD) · MIT</td>
+    </tr>
+    <tr>
+      <td><strong>Periphery</strong></td>
+      <td>Compiler-indexed unused declarations, protocols &amp; imports</td>
+      <td>Yes (reads Xcode / SwiftPM index store)</td>
+      <td>No</td>
+      <td>No (dead-code specialist)</td>
+      <td>No</td>
+      <td>macOS &amp; Linux</td>
+      <td>Free ($0 USD) · MIT</td>
+    </tr>
+    <tr>
+      <td><strong>SwiftFormat</strong></td>
+      <td>Deterministic Swift code formatting</td>
+      <td>No</td>
+      <td>No</td>
+      <td>No</td>
+      <td><strong>Yes</strong> (auto-formatting)</td>
+      <td>macOS &amp; Linux</td>
+      <td>Free ($0 USD) · MIT</td>
+    </tr>
+    <tr>
+      <td><strong>Xcode Static Analyzer</strong></td>
+      <td>Clang path-sensitive memory/logic analysis (ObjC/C/C++)</td>
+      <td>Yes (macOS Xcode build)</td>
+      <td>No (use Build Timeline manually)</td>
+      <td>Limited for SwiftUI / Swift 6</td>
+      <td>No</td>
+      <td>macOS only</td>
+      <td>Free ($0 USD) · Apple Xcode</td>
+    </tr>
+  </tbody>
+</table></div>
+<h2>Tool-by-Tool Fit Guide</h2>
+<h3>swift-doctor</h3>
+<p><strong>Best for:</strong> iOS, macOS, and SwiftPM teams (and AI coding agents) that want one fast offline command (<code>npx -y swift-doctor@latest</code> or <code>brew install arjunrawal1/tap/swift-doctor</code>) to diagnose slow Xcode builds, SwiftUI redraw traps, Swift 6 concurrency hazards, hardcoded secrets, missing privacy manifests, and VoiceOver regressions in under a second — including on Linux CI runners.</p>
+<p><strong>Where swift-doctor falls short:</strong> It intentionally excludes formatting and naming conventions (use SwiftFormat / SwiftLint for those), does not run whole-program compiler-indexed dead-symbol detection like Periphery, does not yet auto-discover multi-project <code>.xcworkspace</code> files directly (pass <code>--project</code> for individual <code>.xcodeproj</code> or XcodeGen specs), and requires macOS to capture live builds via <code>swift-doctor measure</code>.</p>
+<h3>SwiftLint</h3>
+<p><strong>Best for:</strong> Teams enforcing consistent Swift code style, naming rules, line lengths, custom regex policies, and opt-in SourceKit analyzer lint rules across a codebase.</p>
+<p><strong>Where SwiftLint falls short:</strong> SwiftLint does not inspect <code>project.pbxproj</code> or XcodeGen build graphs, cannot diagnose slow cold/incremental Xcode build settings or third-party XCFramework opportunities, and does not provide a unified 0–100 health score or built-in coding-agent skill loop.</p>
+<h3>Periphery</h3>
+<p><strong>Best for:</strong> Deep, compiler-accurate unused code elimination (unused classes, functions, properties, enum cases, and protocol conformances) using the real Swift compiler index store.</p>
+<p><strong>Where Periphery falls short:</strong> Requires compiling the project to generate an index store, so it cannot run as a sub-second zero-build pre-commit or Linux PR check on Xcode iOS apps, and it focuses strictly on dead code rather than build speed, security, or accessibility.</p>
+<h3>SwiftFormat</h3>
+<p><strong>Best for:</strong> Automatic, deterministic formatting of indentation, imports, trailing commas, and whitespace.</p>
+<p><strong>Where SwiftFormat falls short:</strong> Formatting only — it does not detect runtime bugs, concurrency hazards, security leaks, or Xcode build bottlenecks.</p>
+<h3>Xcode Static Analyzer</h3>
+<p><strong>Best for:</strong> Deep path-sensitive memory-management and nullability checks on Objective-C, C, and C++ codebases inside Xcode on macOS.</p>
+<p><strong>Where Xcode Static Analyzer falls short:</strong> macOS-only, requires building the project, and does not analyze SwiftUI patterns, SwiftPM/XcodeGen build graphs, or GitHub Actions PR diffs on Linux.</p>
+<h2>Recommended Complementary Stack</h2>
+<ul>
+  <li><strong>Formatting:</strong> SwiftFormat (auto-format on save / CI).</li>
+  <li><strong>Team style conventions:</strong> SwiftLint (naming, syntax style, custom project rules).</li>
+  <li><strong>Deep dead-symbol pruning:</strong> Periphery (periodic macOS CI cleanup).</li>
+  <li><strong>Build speed, SwiftUI/concurrency/security/a11y &amp; agent loop:</strong> <code>swift-doctor</code> (fast local scans, staged pre-commit, Linux GitHub Actions PR reviews, and Cursor/Claude Code/Codex skills).</li>
+</ul>
+<p><a href="quick-start.html">Try swift-doctor in 30 seconds →</a> · <a href="rules/index.html">Explore all 54 rules →</a> · <a href="faq.html">Read the FAQ →</a></p>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="compare.html">Compare</a> · <a href="faq.html">FAQ</a> · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

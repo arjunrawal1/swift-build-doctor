@@ -1,0 +1,372 @@
+# swift-doctor — Complete Reference (v0.2.0)
+
+> Free ($0 USD, MIT License), local, offline-by-default 6-pillar health diagnostic CLI for Swift, SwiftUI, and Xcode repositories. Zero builds required, zero telemetry, prebuilt macOS universal & Linux static binaries.
+
+## Install & First Scan
+```bash
+# Run immediately via npx (macOS arm64/x86_64, Linux x86_64/arm64)
+npx -y swift-doctor@latest
+
+# Or install via Homebrew
+brew install arjunrawal1/tap/swift-doctor
+swift-doctor
+
+# Coding-agent structured scan (multi-scheme safe, non-blocking)
+swift-doctor --yes --json --blocking none
+
+# Install self-contained coding-agent skills (Cursor, Claude Code, Codex/OpenCode)
+npx -y swift-doctor@latest install --yes --agent-hooks
+npx skills add arjunrawal1/swift-doctor
+
+# Install GitHub Actions PR workflow (ubuntu-latest)
+npx -y swift-doctor@latest ci install
+```
+
+## CLI Subcommands & Exit Codes
+- `swift-doctor [path]` (default `analyze`): 6-pillar scan, 0-100 score, ranked findings.
+- `swift-doctor measure [path] --scheme <name> [--print]`: capture clean + incremental xcodebuild logs on macOS.
+- `swift-doctor why <1 | file:line | id>`: source code frame, evidence, score math, and fix steps.
+- `swift-doctor rules list|explain|set|enable|disable|category|ignore-tag|unignore-tag`: inspect or configure rules.
+- `swift-doctor install` (alias `setup`): write agent skills, optional `--agent-hooks`, `--staged-hook`, `--ci`.
+- `swift-doctor ci install|config|upgrade`: manage `.github/workflows/swift-doctor.yml`.
+- `swift-doctor model [path] [--json]`: inspect resolved project/package module graph.
+- Exit codes: `0` clean/non-blocking, `1` blocking findings or config/input error, `2` xcodebuild/model error, custom via `--warning-exit-code <code>`.
+
+## JSON Report Contract (`schemaVersion: 1`)
+- Top-level keys: `schemaVersion`, `ok`, `version`, `mode`, `directory`, `schemes`, `diagnostics`, `summary`, `complete`, `skippedChecks`, `elapsedMilliseconds`, `error`.
+- `summary`: `score` (0-100 or null), `scoreLabel` (`Good`/`Fair`/`Poor`), `errorCount`, `warningCount`, `affectedFileCount`, `totalDiagnosticCount`, `scoredCount`, `notScoredCount`, `acceptedCount`, `byCategory`.
+- Multi-scheme scans deduplicate aggregate `summary` and top-level `diagnostics` by `(filePath, line, rule)` while preserving full per-scheme arrays in `schemes[].diagnostics`.
+- Prioritize fixes listed in `schemes[0].score.projected.after` and findings with `severity == "error"`.
+
+## Configuration (`doctor.config.json` / `doctor.config.jsonc`)
+```json
+{
+  "$schema": "https://arjunrawal1.github.io/swift-doctor/schemas/doctor.config.schema.json",
+  "schemes": ["App"],
+  "blocking": "error",
+  "rules": { "correctness/force-unwrap-production": "warn" },
+  "ignore": { "files": ["Generated/**", "Vendor/**"], "targets": [], "tags": [], "findings": [] }
+}
+```
+- Inline disable: `// swift-doctor-disable-next-line <rule-id> -- <reason>` or `// swift-doctor-disable` / `// swift-doctor-enable`.
+
+## Positioning vs Complementary Swift Tools
+- **SwiftFormat:** code formatting (complementary; swift-doctor excludes formatting).
+- **SwiftLint:** configurable syntax/style rules (complementary; swift-doctor focuses on Xcode build graphs, SwiftUI, Swift 6 concurrency, security, and accessibility).
+- **Periphery:** compiler-indexed dead-code elimination (requires full build; swift-doctor runs statically in under a second).
+- **Xcode Static Analyzer:** macOS-only Clang path-sensitive ObjC/C/C++ checks (swift-doctor runs offline on macOS and Linux for Swift & Xcode).
+
+## Frequently Asked Questions
+### How much does swift-doctor cost and what license does it use?
+swift-doctor is completely free ($0 USD) and open source under the MIT License. There are no paid tiers, usage caps, API keys, or accounts required for local or CI usage.
+
+### Does swift-doctor compile my Xcode project or upload source code?
+No. swift-doctor runs 100% locally and offline by default without invoking xcodebuild or swift build, and it sends zero telemetry or source code over the network. Network calls only occur if you explicitly pass --fetch (to download SwiftPM checkouts pinned in Package.resolved) or --online (to check GitHub Releases for prebuilt XCFrameworks).
+
+### How is swift-doctor different from SwiftLint, Periphery, and SwiftFormat?
+SwiftFormat handles code formatting, SwiftLint enforces configurable style and syntax rules, and Periphery performs compiler-indexed dead-code detection. swift-doctor complements them by focusing on zero-build Xcode build-time diagnostics, SwiftUI performance, Swift 6 concurrency safety, security, and accessibility across 54 high-signal rules with a unified 0-100 health score and built-in coding-agent workflows.
+
+### How does swift-doctor detect slow Xcode and Swift build bottlenecks without compiling?
+swift-doctor parses your XcodeGen project.yml, .xcodeproj/project.pbxproj, Package.swift manifests, Package.resolved, and git churn history statically to identify third-party packages compiled from source when official prebuilt XCFrameworks exist, Run Script phases missing input/output paths, slow Debug settings like ONLY_ACTIVE_ARCH = NO or whole-module compilation, duplicate compilation across targets, and high rebuild-fanout modules. For measured seconds and slow type-checking expressions, pass any xcodebuild log with --build-log.
+
+### Does swift-doctor support both standalone Package.swift repos and multi-scheme Xcode apps?
+Yes. Running swift-doctor from a repository root automatically detects project.yml (XcodeGen), .xcodeproj, or standalone Package.swift manifests. For multi-scheme Xcode projects, pass --scheme App (or comma-separated --scheme App,Widget) or pass -y / --yes to scan all schemes with deduplicated aggregate counts.
+
+### How do I use swift-doctor with AI coding agents like Cursor, Claude Code, and Codex?
+Run npx -y swift-doctor@latest install --yes (or npx skills add arjunrawal1/swift-doctor) to install a self-contained coding-agent skill into .cursor/skills/, .claude/skills/, and .agents/skills/ with zero runtime network dependencies. Add --agent-hooks to wire automatic post-edit verification in .cursor/hooks.json and .claude/settings.json, or run swift-doctor --json --blocking none for deterministic structured diagnostics.
+
+### Can swift-doctor run in GitHub Actions on Linux without macOS runners?
+Yes. swift-doctor ships statically linked Linux x86_64 and aarch64 binaries alongside the universal macOS binary. Running swift-doctor ci install creates a GitHub Actions workflow on ubuntu-latest that scans pull request diffs in under a second, posts a sticky PR score summary, adds inline review comments on changed Swift lines, and sets a commit status check without spending macOS CI minutes.
+
+### How is the 0-100 health score calculated?
+Each of the six pillars (Build 20%, Performance 20%, Correctness 20%, Architecture 15%, Security 15%, Accessibility 10%) is scored from 0 to 100 based on scored findings and confidence weights, then combined into a weighted mean. Headless SwiftPM libraries without SwiftUI or UIKit targets automatically mark Accessibility as n/a and re-normalize weights across the remaining five pillars.
+
+### How do I suppress an intentional finding or tune rule severities?
+Create a doctor.config.json (or doctor.config.jsonc) file or run swift-doctor rules set <rule-id> <off|warn|error> to configure severities, ignored paths, or expiring finding acceptances. For individual file-level Swift findings, add // swift-doctor-disable-next-line <rule-id> -- <reason> directly in source; inline-suppressed findings leave CI gates while remaining transparent in acceptedPoints.
+
+### What platforms and Swift versions are supported?
+Prebuilt binaries ship via npm (npx -y swift-doctor@latest) and Homebrew (brew install arjunrawal1/tap/swift-doctor) for macOS universal (Apple Silicon arm64 and Intel x86_64) and static Linux (x86_64 and arm64). Building from source requires Swift 6.0+.
+
+## All 54 Rules
+
+### Build (weight 20%)
+#### `build/always-run-script` — Run Script build phase runs on every incremental build
+- Severity: `error` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: When a Run Script build phase has no declared outputs or disables dependency analysis, Xcode cannot prove its outputs are up to date and re-runs it on every incremental build — often stalling downstream compilation and code signing.
+- Fix: Declare input and output paths (or .xcfilelist files) and keep 'Based on dependency analysis' enabled on Run Script phases.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/always-run-script.html
+#### `build/debug-settings` — Slow Debug build settings
+- Severity: `error` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Release-oriented compiler settings in the Debug configuration defeat incremental compilation, multiply codegen time, or generate unused dSYM bundles on every local edit-build-run cycle.
+- Fix: Keep Debug builds incremental, unoptimized (`-Onone`), active-architecture-only (`ONLY_ACTIVE_ARCH = YES`), and free of dSYM/static-analyzer overhead.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/debug-settings.html
+#### `build/dependency-chain` — Deep or heavy first-party dependency chain
+- Severity: `warn` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Each module in a dependency chain must emit its swiftmodule interface before downstream modules can begin compiling. Deep or line-heavy serial chains cap multi-core utilization during clean builds.
+- Fix: Break unnecessary transitive links along the critical first-party chain using interface modules so Swift targets compile in parallel.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/dependency-chain.html
+#### `build/duplicate-compilation` — Source files compiled by multiple targets
+- Severity: `warn` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Adding the same source file to multiple Xcode targets (for example an app target and an app extension) compiles and type-checks it separately for every target on every build, and risks subtle behavior divergence when target macros differ.
+- Fix: Move shared source files into a single shared framework or local Swift package target so each file compiles once.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/duplicate-compilation.html
+#### `build/fixed-overhead` — Serial fixed build overhead before compilation starts
+- Severity: `error` · Confidence: `medium` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Time spent resolving Swift packages and planning the build graph runs serially before any compiler core can start. Caching SourcePackages and skipping redundant package resolution removes 1:1 wall-clock seconds from every build.
+- Fix: Pass -disableAutomaticPackageResolution (or -onlyUsePackageVersionsFromResolvedFile) behind a Package.resolved checksum and cache SourcePackages across CI runs.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/fixed-overhead.html
+#### `build/generated-code` — Large generated Swift code compiled inline
+- Severity: `warn` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Generated Swift files often contain tens of thousands of lines of repetitive structs and Codable conformances. Isolating them in dedicated modules keeps edits to hand-written app code from re-type-checking generated schemas.
+- Fix: Isolate large generated Swift files (GraphQL, Protobuf, OpenAPI, SwiftGen) into dedicated modules or prune unused generated operations.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/generated-code.html
+#### `build/macro-toolchain` — swift-syntax compiled from source for Swift macros
+- Severity: `warn` · Confidence: `medium` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Compiling swift-syntax from source to build Swift macro plugins adds tens of thousands of lines of host-side Swift compilation to every clean build and CI run, even though macro plugins only execute at compile time.
+- Fix: Switch macro dependencies to prebuilt swift-syntax binaries (SwiftPM `--enable-experimental-prebuilts` on Swift 6.1+ or swift-syntax-xcframeworks).
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/macro-toolchain.html
+#### `build/oversized-module` — Oversized first-party Swift module
+- Severity: `warn` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: A single hand-written module containing a large share of your codebase acts as a compilation bottleneck: every internal change re-emits its module interface and limits Swift compiler parallelism across targets.
+- Fix: Split oversized first-party modules along feature or interface/implementation boundaries so edits recompile fewer files and modules compile in parallel.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/oversized-module.html
+#### `build/rebuild-fanout` — High incremental rebuild fanout module
+- Severity: `warn` · Confidence: `medium` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Frequently modified modules that sit underneath many lines of downstream first-party code repeatedly invalidate Xcode's module graph and force large incremental rebuilds across the team.
+- Fix: Split stable protocols/models into a small Interface module so frequent implementation edits do not trigger downstream target rebuilds.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/rebuild-fanout.html
+#### `build/slow-type-check` — Slow Swift type-checking functions or expressions
+- Severity: `error` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Exponential type-inference hotspots cause individual Swift files to stall incremental builds and dominate the critical path of clean builds. Splitting one slow expression typically eliminates its entire type-checking cost.
+- Fix: Break complex expressions into typed local variables, annotate closure parameter/return types, or split deeply nested SwiftUI view builders into subviews.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/slow-type-check.html
+#### `build/third-party-source` — Third-party packages compiled from source
+- Severity: `error` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Every clean CI build and DerivedData wipe compiles third-party Swift packages from scratch alongside your app code. Switching packages that publish official prebuilt XCFrameworks removes that compile work permanently without changing runtime behavior.
+- Fix: Switch heavy third-party packages with official XCFramework releases to prebuilt binaries so cold builds skip recompiling them.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/build/third-party-source.html
+
+### Performance (weight 20%)
+#### `performance/anyview-type-erasure` — AnyView type erasure in SwiftUI view hierarchy
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Wrapping views in AnyView hides their static type from SwiftUI, preventing efficient diffing and resetting child @State on updates.
+- Fix: Replace AnyView with @ViewBuilder, Group, or generic view types.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/anyview-type-erasure.html
+#### `performance/await-in-loop` — Sequential await inside for loop
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Awaiting independent async operations sequentially inside a `for` loop creates an async waterfall whose latency scales linearly with collection length.
+- Fix: Fan out independent async calls concurrently with withTaskGroup or withThrowingTaskGroup.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/await-in-loop.html
+#### `performance/excessive-dynamic-frameworks` — App embeds excessive app-only dynamic frameworks
+- Severity: `warn` · Confidence: `medium` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Embedding more than a handful of non-system dynamic frameworks increases dyld pre-main launch work on every cold app start. Frameworks that are not shared with app extensions should generally be linked statically.
+- Fix: Link app-only frameworks statically and reserve dynamic frameworks for code shared with app extensions.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/excessive-dynamic-frameworks.html
+#### `performance/expensive-alloc-in-body` — Expensive formatter or codec allocated in render path
+- Severity: `warn` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Allocating DateFormatter, NumberFormatter, ISO8601DateFormatter, ByteCountFormatter, JSONDecoder, JSONEncoder, or NSRegularExpression inside View.body, ForEach, or cellForRowAt runs repeatedly during scrolling and layout.
+- Fix: Hoist formatters, codecs, and regular expressions to static properties or use FormatStyle (.formatted).
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/expensive-alloc-in-body.html
+#### `performance/foreach-nonconstant-views` — Non-constant view count directly inside lazy ForEach
+- Severity: `warn` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: A bare `if` condition or `AnyView` directly inside a ForEach within List, LazyVStack, LazyHStack, or Table forces SwiftUI to evaluate every element eagerly to count views.
+- Fix: Wrap conditional content in a single view or pre-filter the collection before passing it to ForEach.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/foreach-nonconstant-views.html
+#### `performance/geometry-reader-overuse` — GeometryReader wrapping large subtree or scroll cell
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: GeometryReader participates eagerly in layout and can trigger per-frame invalidation cascades when placed inside scrolling cells or wrapped around large view hierarchies.
+- Fix: Prefer the Layout protocol, containerRelativeFrame, or .onGeometryChange over GeometryReader.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/geometry-reader-overuse.html
+#### `performance/inefficient-collection-chain` — Inefficient chained collection operation allocates intermediate arrays
+- Severity: `warn` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Patterns like `.sorted().first`, `.filter(...).first`, `.filter(...).count`, `.filter(...).isEmpty`, `.first(where:) != nil`, and `.map(...).reduce([], +)` allocate temporary arrays or sort entire collections unnecessarily.
+- Fix: Use direct stdlib methods (min/max, first(where:), count(where:), contains(where:), flatMap) to avoid unnecessary allocations and O(n log n) sorts.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/inefficient-collection-chain.html
+#### `performance/legacy-image-context` — Legacy UIGraphicsBeginImageContext wastes image memory
+- Severity: `warn` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: UIGraphicsBeginImageContext and UIGraphicsBeginImageContextWithOptions always allocate a 4 bytes/pixel sRGB backing store regardless of content, wasting up to 4x memory compared to UIGraphicsImageRenderer.
+- Fix: Migrate from UIGraphicsBeginImageContext to UIGraphicsImageRenderer.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/legacy-image-context.html
+#### `performance/main-thread-sync-io` — Synchronous Data/String(contentsOf:) called on main actor/UI path
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Calling synchronous Data(contentsOf:) or String(contentsOf:) on @MainActor, inside SwiftUI Views, or inside UIViewController/UIView methods blocks the main thread and causes visible UI hangs or watchdog terminations.
+- Fix: Use URLSession.shared.data(from:) or move file reads off the main actor.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/main-thread-sync-io.html
+#### `performance/release-size-settings` — Suboptimal Release size/stripping build settings or ObjC +load
+- Severity: `warn` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Disabling Release stripping or optimization inflates app binary size and launch paging. Objective-C +load methods execute synchronously before main() on every launch.
+- Fix: Enable DEAD_CODE_STRIPPING, STRIP_INSTALLED_PRODUCT, wholemodule compilation, and -O/-Osize in Release, and avoid Objective-C +load methods.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/release-size-settings.html
+#### `performance/scrollview-eager-list` — ScrollView wraps eager VStack/HStack with ForEach
+- Severity: `warn` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: A non-lazy VStack or HStack inside a ScrollView eagerly constructs every row of a ForEach upfront, inflating memory and frame render time as collections grow.
+- Fix: Replace VStack/HStack inside ScrollView with LazyVStack, LazyHStack, or List.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/scrollview-eager-list.html
+#### `performance/unthinned-loose-assets` — Large loose PNG/JPEG assets outside Asset Catalogs
+- Severity: `warn` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Large raster images bundled directly as loose resources outside .xcassets bypass App Thinning and compression in Assets.car, inflating download and install size for every device.
+- Fix: Move large loose PNG/JPEG images into an .xcassets Asset Catalog so App Thinning can slice them per device.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/performance/unthinned-loose-assets.html
+
+### Correctness (weight 20%)
+#### `correctness/actor-reentrancy-stale-check` — Actor state checked before await and mutated after suspension
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Actors are reentrant across `await` suspension points (SE-0306). Checking an actor property before `await` and mutating that property after `await` without re-checking allows interleaved callers to corrupt state or duplicate work.
+- Fix: Re-validate actor state after `await` or store in-flight `Task` handles to coalesce concurrent callers.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/actor-reentrancy-stale-check.html
+#### `correctness/blocking-cooperative-thread` — Blocking synchronization call inside Swift concurrency async context
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Swift concurrency runs tasks on a fixed-width cooperative thread pool. Blocking a thread with DispatchSemaphore.wait(), Thread.sleep, usleep, or DispatchQueue.sync can starve the pool and deadlock.
+- Fix: Replace semaphore wait, Thread.sleep, or DispatchQueue.sync inside async contexts with Task.sleep(for:) or withCheckedContinuation.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/blocking-cooperative-thread.html
+#### `correctness/force-unwrap-production` — Force unwrap (!), try!, or as! in production code
+- Severity: `warn` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Force unwrapping optionals, throwing calls, or casts in production Swift code triggers immediate runtime crashes when assumptions fail on real user data.
+- Fix: Replace force unwraps (`!`), `try!`, and `as!` with `guard let`, `if let`, or typed error propagation.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/force-unwrap-production.html
+#### `correctness/foreach-unstable-id` — ForEach uses unstable identity (offset, indices, or UUID())
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Keying ForEach by `.offset`, `.indices`, or a freshly generated `UUID()` corrupts row state, breaks animations, and can crash on insertions or deletions. Dynamic, stateful, animated, or mutating loops are reported as `error`; simple static read-only presentational `.offset`/`.indices` loops are reported as `warn`.
+- Fix: Conform elements to Identifiable with a stable identifier instead of keying ForEach by offset, index, or UUID().
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/foreach-unstable-id.html
+#### `correctness/observed-object-inline-init` — @ObservedObject initialized inline inside View
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Initializing an @ObservedObject inline inside a SwiftUI View recreates the object every time the parent re-renders the View, losing state and leaking active subscriptions.
+- Fix: Change @ObservedObject to @StateObject (or @State with @Observable) when the View owns the object's lifecycle.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/observed-object-inline-init.html
+#### `correctness/onappear-unmanaged-task` — Unmanaged Task launched inside .onAppear
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Launching an unstored `Task` inside `.onAppear` leaks running async work when the view disappears before completion.
+- Fix: Replace `.onAppear { Task { ... } }` with `.task { ... }` so SwiftUI cancels the task automatically on disappear.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/onappear-unmanaged-task.html
+#### `correctness/state-mutation-in-body` — SwiftUI state mutated synchronously inside View.body
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Modifying @State, @Binding, or @StateObject synchronously while SwiftUI evaluates View.body causes undefined behavior, runtime warnings, and infinite re-render loops.
+- Fix: Derive values cleanly in body or move state mutations into actions, .onChange, or .task.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/state-mutation-in-body.html
+#### `correctness/strong-self-escaping-cycle` — Strong self capture inside stored escaping closure in class
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Capturing `self` strongly inside a Combine `.sink`, `Timer.scheduledTimer`, `NotificationCenter.addObserver(forName:)`, or stored callback property on a class creates a retain cycle that leaks the object.
+- Fix: Add `[weak self]` to long-lived escaping closures inside reference types to prevent ARC retain cycles.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/strong-self-escaping-cycle.html
+#### `correctness/task-detached-without-reason` — Task.detached strips actor isolation, priority, and task-locals
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: `Task.detached` drops inherited actor isolation, priority, and task-local values, and when capturing `self` strongly or left unstored in UI code it easily leaks work or causes priority inversions.
+- Fix: Prefer structured concurrency (async let, TaskGroup) or `Task { ... }` instead of `Task.detached`.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/task-detached-without-reason.html
+#### `correctness/unchecked-sendable-mutable-state` — @unchecked Sendable type has unguarded mutable stored state
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Marking a type with mutable stored `var` properties as `@unchecked Sendable` without a lock, mutex, queue, or atomic wrapper silences Swift 6 concurrency checking while leaving real data races intact.
+- Fix: Convert the type to an actor, make stored properties immutable (let), or guard mutable state with Mutex/OSAllocatedUnfairLock/NSLock.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/unchecked-sendable-mutable-state.html
+#### `correctness/unmanaged-observer-teardown` — Discarded observer, Combine cancellable, or scheduled timer
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Discarding the token returned by NotificationCenter.addObserver(forName:...), a Combine `.sink` AnyCancellable, or a repeating Timer.scheduledTimer leaks observers or cancels subscriptions prematurely. Process-lifetime `UIApplicationDelegate` and `NSApplicationDelegate` notification observers are exempt.
+- Fix: Store and cancel/remove observer tokens, Combine cancellables (.store(in:)), and repeating Timers on teardown.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/correctness/unmanaged-observer-teardown.html
+
+### Architecture (weight 15%)
+#### `architecture/deprecated-apple-api` — Deprecated Apple API used in active code
+- Severity: `warn` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Deprecated Apple APIs miss modern lifecycle, multitasking, and security improvements and can cause App Store review rejections (e.g. UIWebView) or broken layouts on multi-scene iPadOS/visionOS.
+- Fix: Migrate deprecated Apple APIs (NavigationView, PreviewProvider on iOS 17+, UIScreen.main, UIApplication.shared.keyWindow, UIWebView) to their modern replacements.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/architecture/deprecated-apple-api.html
+#### `architecture/exported-import` — @_exported import leaks transitive module dependency
+- Severity: `warn` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: `@_exported import` uses an underscored compiler attribute that re-exports an entire dependency across module boundaries, coupling downstream consumers and widening incremental rebuild blast radius.
+- Fix: Replace `@_exported import` with regular `import` statements in consuming files or expose narrow wrapper types.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/architecture/exported-import.html
+#### `architecture/giant-view-or-function` — Oversized SwiftUI View.body or high-complexity function
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Very large SwiftUI View bodies (> 120 lines or > 8 nesting levels) and functions with high cyclomatic complexity (> 15) or length (> 100 lines) slow Swift type-checking, hurt readability, and widen SwiftUI invalidation scopes.
+- Fix: Extract subviews into dedicated View structs or split complex functions into focused helpers.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/architecture/giant-view-or-function.html
+#### `architecture/global-mutable-state` — Unisolated global or static mutable state
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Top-level `var` and `static var` mutable stored properties outside an actor or `@MainActor` create hidden global coupling, break test isolation, and cause data races under Swift 6 strict concurrency.
+- Fix: Inject dependencies explicitly or isolate shared mutable state inside an actor or @MainActor.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/architecture/global-mutable-state.html
+#### `architecture/orphaned-source-file` — Swift file in active source directory is not compiled by any target
+- Severity: `warn` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Swift files sitting inside active source directories that are not members of any target accumulate dead code, confuse search/navigation, and often indicate a forgotten target membership.
+- Fix: Delete stale unreferenced Swift files or add them to their intended target.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/architecture/orphaned-source-file.html
+#### `architecture/unused-dependency` — Declared target or package dependency is never imported
+- Severity: `warn` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Keeping unimported dependencies widens the module graph, lengthens incremental rebuild chains, and slows build planning.
+- Fix: Remove unused package or target dependencies from Package.swift, project.yml, or .xcodeproj.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/architecture/unused-dependency.html
+
+### Security (weight 15%)
+#### `security/ats-arbitrary-loads` — Insecure App Transport Security (ATS) configuration in Info.plist
+- Severity: `error` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Global App Transport Security bypasses (`NSAllowsArbitraryLoads = YES`) or TLS versions below 1.2 allow cleartext HTTP traffic and weak ciphers, failing OWASP MASVS-NETWORK and iOS runtime hardening.
+- Fix: Remove NSAllowsArbitraryLoads / unscoped NSAllowsArbitraryLoadsInWebContent and enforce TLS 1.2+ in Info.plist.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/security/ats-arbitrary-loads.html
+#### `security/hardcoded-secret` — Hardcoded secret, API key, or private key in source or config
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Embedding API keys, cloud credentials, JWTs, or private keys in source code, plists, or xcconfig files exposes them in git history and compiled app bundles. Well-known public/publishable client-side mobile SDK keys (e.g. Stripe `pk_live_`/`pk_test_`, RevenueCat `appl_`/`goog_`/`amzn_`, Intercom `ios_sdk-`, Statsig `client-`, PostHog `phc_`) are exempt.
+- Fix: Rotate the exposed credential immediately and inject secrets at runtime or via secure build configuration.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/security/hardcoded-secret.html
+#### `security/insecure-crypto` — Broken cryptographic hash or cipher (MD5, SHA1, DES, 3DES, ECB)
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: MD5, SHA-1, DES, 3DES, and ECB cipher mode are cryptographically broken and violate OWASP MASVS-CRYPTO.
+- Fix: Use CryptoKit SHA256/SHA512 for hashing and AES.GCM or ChaChaPoly for authenticated encryption.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/security/insecure-crypto.html
+#### `security/missing-privacy-manifest` — Required Reason API used without PrivacyInfo.xcprivacy declaration
+- Severity: `warn` · Confidence: `high` · Scope: `whole-scheme` · Since: `0.1.0`
+- Why: Apple App Store Connect requires apps and SDKs calling Required Reason APIs (UserDefaults, file timestamps, system boot time, disk space, active keyboards) to declare them in PrivacyInfo.xcprivacy.
+- Fix: Declare matching NSPrivacyAccessedAPITypes reason codes in PrivacyInfo.xcprivacy (Apple TN3183).
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/security/missing-privacy-manifest.html
+#### `security/sensitive-data-in-userdefaults` — Sensitive credential or token stored in UserDefaults / @AppStorage
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: UserDefaults and @AppStorage persist data in an unencrypted plist file inside the app container that is accessible in backups and on compromised devices.
+- Fix: Store tokens, passwords, secrets, and credentials in the Keychain instead of UserDefaults or @AppStorage.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/security/sensitive-data-in-userdefaults.html
+#### `security/sql-string-interpolation` — String interpolation passed into raw SQL execution API
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Interpolating runtime values directly into raw SQL strings (`sqlite3_exec`, `sqlite3_prepare_v2`, raw `sql:` String parameters) enables SQL injection.
+- Fix: Use parameterized SQL bindings (`?` with arguments) or GRDB `SQL` literal interpolation instead of Swift string interpolation.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/security/sql-string-interpolation.html
+#### `security/unsafe-webview-or-tls` — Unsafe WKWebView bridge/inspection or unvalidated TLS trust bypass
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Unvalidated WKScriptMessageHandler bridges, production WebView inspection, javascript: URL loads, or unconditional URLCredential(trust:) acceptance expose apps to XSS and man-in-the-middle attacks.
+- Fix: Validate WKScriptMessage frame/origin, guard isInspectable with #if DEBUG, block javascript: URLs, and never blindly accept untrusted TLS certificates.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/security/unsafe-webview-or-tls.html
+#### `security/weak-keychain-accessibility` — Deprecated kSecAttrAccessibleAlways Keychain accessibility
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: `kSecAttrAccessibleAlways` and `kSecAttrAccessibleAlwaysThisDeviceOnly` have been deprecated since iOS 12 and allow Keychain items to be read even while the device is locked.
+- Fix: Use kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly or kSecAttrAccessibleWhenUnlockedThisDeviceOnly.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/security/weak-keychain-accessibility.html
+
+### Accessibility (weight 10%)
+#### `accessibility/fixed-font-size` — Fixed font size breaks Dynamic Type scaling
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Hardcoding `Font.system(size:)` or `Font.custom(..., fixedSize:)` prevents text from scaling when users enable Larger Text (up to 200% Dynamic Type).
+- Fix: Use semantic text styles (`.body`, `.headline`), `Font.custom(..., size:, relativeTo:)`, or `@ScaledMetric` instead of fixed point sizes.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/accessibility/fixed-font-size.html
+#### `accessibility/hidden-interactive-control` — .accessibilityHidden(true) hides interactive control from assistive tech
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Applying `.accessibilityHidden(true)` to a Button, Toggle, TextField, Slider, Picker, NavigationLink, tappable view, or a container holding one makes the control completely unreachable to VoiceOver and Switch Control users. Intentional modal/sheet dismiss backdrop scrims (`Color`, `Rectangle`, or material fills with `.ignoresSafeArea()` or translucent scrim styling) are exempt.
+- Fix: Remove `.accessibilityHidden(true)` from interactive controls and hide only decorative subviews.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/accessibility/hidden-interactive-control.html
+#### `accessibility/icon-button-missing-label` — Icon-only Button missing accessibilityLabel
+- Severity: `error` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: A SwiftUI Button whose label contains only an Image gives VoiceOver users an unlabelled or raw SF Symbol name instead of a meaningful action description.
+- Fix: Use `Label("Title", systemImage: ...)` or attach `.accessibilityLabel(...)` to icon-only Buttons.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/accessibility/icon-button-missing-label.html
+#### `accessibility/image-missing-accessibility` — Image missing accessibilityLabel or decorative marking
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Unlabelled SwiftUI Images read raw asset or SF Symbol filenames aloud in VoiceOver unless given a label, marked decorative, or enclosed in a labelled control.
+- Fix: Add `.accessibilityLabel(...)` for meaningful images or `.accessibilityHidden(true)` / `Image(decorative:)` for decorative images.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/accessibility/image-missing-accessibility.html
+#### `accessibility/tap-gesture-instead-of-button` — .onTapGesture used on non-interactive view instead of Button
+- Severity: `warn` · Confidence: `high` · Scope: `file-level` · Since: `0.1.0`
+- Why: Attaching `.onTapGesture` to Text, Image, VStack, HStack, or ZStack drops the button accessibility trait, Switch Control support, and keyboard focus navigation.
+- Fix: Wrap tappable Text, Image, or Stack views in a Button (or attach `.accessibilityAddTraits(.isButton)`).
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/accessibility/tap-gesture-instead-of-button.html
+#### `accessibility/unreduced-repeating-motion` — Repeating animation ignores accessibilityReduceMotion
+- Severity: `warn` · Confidence: `medium` · Scope: `file-level` · Since: `0.1.0`
+- Why: Continuous `.repeatForever` animations can cause motion sickness and discomfort for users who have enabled Reduce Motion in system accessibility settings.
+- Fix: Read `@Environment(\.accessibilityReduceMotion)` and disable or simplify `.repeatForever(...)` animations when Reduce Motion is enabled.
+- Docs: https://arjunrawal1.github.io/swift-doctor/rules/accessibility/unreduced-repeating-motion.html

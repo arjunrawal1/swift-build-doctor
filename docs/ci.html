@@ -4,11 +4,59 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CI Integration — swift-doctor</title>
-  <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta name="description" content="Set up swift-doctor in GitHub Actions on ubuntu-latest with diff-scoped PR checks, sticky score comments, inline review comments, and SHA-256 verified binaries.">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/ci.html">
   <meta property="og:title" content="CI Integration — swift-doctor">
-  <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:description" content="Set up swift-doctor in GitHub Actions on ubuntu-latest with diff-scoped PR checks, sticky score comments, inline review comments, and SHA-256 verified binaries.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/ci.html">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CI Integration — swift-doctor">
+  <meta name="twitter:description" content="Set up swift-doctor in GitHub Actions on ubuntu-latest with diff-scoped PR checks, sticky score comments, inline review comments, and SHA-256 verified binaries.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
   <link rel="stylesheet" href="styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "GitHub Actions CI Integration for swift-doctor",
+  "description": "Configure diff-scoped Swift & Xcode health checks on GitHub Actions.",
+  "url": "https://arjunrawal1.github.io/swift-doctor/ci.html",
+  "datePublished": "2026-11-25",
+  "dateModified": "2026-12-04",
+  "author": {
+    "@type": "Person",
+    "name": "Arjun Rawal",
+    "url": "https://github.com/arjunrawal1"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "swift-doctor",
+    "url": "https://arjunrawal1.github.io/swift-doctor/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "swift-doctor",
+      "item": "https://arjunrawal1.github.io/swift-doctor/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "CI Integration",
+      "item": "https://arjunrawal1.github.io/swift-doctor/ci.html"
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <header class="site-header">
@@ -20,7 +68,9 @@
           <a href="rules/index.html">Rules (54)</a>
           <a href="cli.html">CLI</a>
           <a href="configuration.html">Config</a>
-          <a href="ci.html" class="active">CI Action</a>
+          <a href="ci.html" class="active">CI</a>
+          <a href="compare.html">Compare</a>
+          <a href="faq.html">FAQ</a>
           <a href="corpus.html">Corpus</a>
           <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
       </nav>
@@ -28,9 +78,10 @@
   </header>
   <main class="container content">
     <h1>GitHub Actions CI Integration</h1>
+<p class="lead">Run <code>swift-doctor</code> on every pull request using fast Linux (<code>ubuntu-latest</code>) runners — no macOS CI minutes required.</p>
 <p>Install the advisory PR workflow in one command:</p>
-<pre><code>swift-doctor ci install</code></pre>
-<p>This writes <code>.github/workflows/swift-doctor.yml</code> invoking the composite GitHub Action with advisory defaults (<code>blocking: none</code>), sticky PR score comments, inline PR review comments on changed Swift lines, and a commit status check:</p>
+<pre><code>npx -y swift-doctor@latest ci install</code></pre>
+<p>This writes <code>.github/workflows/swift-doctor.yml</code> invoking the composite GitHub Action (available on moving tags <code>@v0</code> and <code>@v1</code>) with advisory defaults (<code>blocking: none</code>), SHA-256 verified binary downloads with <code>actions/cache</code>, sticky PR score comments (with optional <code>comment-on-clean</code>), inline PR review comments on changed Swift lines, job step summaries, and a commit status check:</p>
 <pre><code>name: Swift Doctor
 
 on:
@@ -58,12 +109,12 @@ jobs:
           comment: true
           review-comments: true
           commit-status: true</code></pre>
-<p>Update settings any time with <code>swift-doctor ci config --blocking error --scope lines</code> or bump the Action version with <code>swift-doctor ci upgrade</code>.</p>
+<p>Update settings any time with <code>swift-doctor ci config --blocking error --scope lines</code> or bump the Action version with <code>swift-doctor ci upgrade</code>. See also: <a href="guides/swiftui-concurrency-ci.html">Catching SwiftUI &amp; Swift 6 Concurrency Bugs in CI →</a>.</p>
   </main>
   <footer class="site-footer">
     <div class="container">
-      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="compare.html">Compare</a> · <a href="faq.html">FAQ</a> · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
     </div>
   </footer>
 </body>

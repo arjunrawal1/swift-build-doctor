@@ -47,10 +47,13 @@ Use `swift-doctor` to run a fast, offline, deterministic 6-pillar health scan on
 - If you have an `xcodebuild` text log (local or CI), pass `--build-log <file>` to calibrate Build Time savings into measured seconds and unlock `build/slow-type-check` and `build/fixed-overhead`.
 - On macOS, run `swift-doctor measure --scheme <Name>` (or `--print` to inspect commands) to capture clean and incremental build logs automatically.
 
-## Rules & configuration
+## Rules, configuration & docs
 
 - List all 54 rules across the 6 pillars (`Build`, `Performance`, `Correctness`, `Architecture`, `Security`, `Accessibility`):
   ```bash
   swift-doctor rules list --no-color
   ```
 - Configure thresholds, accepted findings, or rule severities in `doctor.config.json` (or via `swift-doctor rules set <rule> <off|warn|error>`).
+- Exit codes: `0` clean/non-blocking, `1` blocking findings or invalid input/config, `2` `xcodebuild`/`model` failure.
+- Key JSON fields (`schemaVersion: 1`): `summary.{score,scoreLabel,errorCount,warningCount}`, `schemes[0].score.projected.after`, `diagnostics[].{rule,severity,filePath,line,message,docs,fix:{kind,summary,steps}}`.
+- Machine-readable docs: `https://arjunrawal1.github.io/swift-doctor/llms.txt` and `https://arjunrawal1.github.io/swift-doctor/llms-full.txt`.

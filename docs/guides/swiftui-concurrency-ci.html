@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to Catch SwiftUI Performance and Swift 6 Concurrency Bugs in CI — swift-doctor</title>
+  <meta name="description" content="Run fast offline SwiftSyntax AST checks for SwiftUI performance, Swift 6 concurrency, security, and accessibility on Linux GitHub Actions PR diffs with swift-doctor.">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/guides/swiftui-concurrency-ci.html">
+  <meta property="og:title" content="How to Catch SwiftUI Performance and Swift 6 Concurrency Bugs in CI — swift-doctor">
+  <meta property="og:description" content="Run fast offline SwiftSyntax AST checks for SwiftUI performance, Swift 6 concurrency, security, and accessibility on Linux GitHub Actions PR diffs with swift-doctor.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/guides/swiftui-concurrency-ci.html">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to Catch SwiftUI Performance and Swift 6 Concurrency Bugs in CI — swift-doctor">
+  <meta name="twitter:description" content="Run fast offline SwiftSyntax AST checks for SwiftUI performance, Swift 6 concurrency, security, and accessibility on Linux GitHub Actions PR diffs with swift-doctor.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "How to Catch SwiftUI Performance and Swift 6 Concurrency Bugs in CI",
+  "description": "Catch SwiftUI redraw traps, Swift 6 concurrency bugs, security issues, and accessibility regressions on pull request diffs without macOS CI runners.",
+  "url": "https://arjunrawal1.github.io/swift-doctor/guides/swiftui-concurrency-ci.html",
+  "datePublished": "2026-12-04",
+  "dateModified": "2026-12-04",
+  "author": {
+    "@type": "Person",
+    "name": "Arjun Rawal",
+    "url": "https://github.com/arjunrawal1"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "swift-doctor",
+    "url": "https://arjunrawal1.github.io/swift-doctor/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "swift-doctor",
+      "item": "https://arjunrawal1.github.io/swift-doctor/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "SwiftUI & Concurrency CI Guide",
+      "item": "https://arjunrawal1.github.io/swift-doctor/guides/swiftui-concurrency-ci.html"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="../index.html">Overview</a>
+          <a href="../quick-start.html">Quick Start</a>
+          <a href="../rules/index.html">Rules (54)</a>
+          <a href="../cli.html">CLI</a>
+          <a href="../configuration.html">Config</a>
+          <a href="../ci.html" class="active">CI</a>
+          <a href="../compare.html">Compare</a>
+          <a href="../faq.html">FAQ</a>
+          <a href="../corpus.html">Corpus</a>
+          <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <p class="breadcrumb"><a href="../index.html">Overview</a> / Guides / SwiftUI &amp; Swift 6 Concurrency in CI</p>
+<h1>How to Catch SwiftUI Performance and Swift 6 Concurrency Bugs in CI</h1>
+<p class="lead">Add <code>swift-doctor</code> to GitHub Actions on <code>ubuntu-latest</code> to catch SwiftUI redraw regressions, Swift 6 concurrency bugs, security issues, and VoiceOver defects on changed pull-request lines in under a second — without spending macOS CI minutes. <code>swift-doctor</code> is free ($0 USD, MIT) and runs offline using a native SwiftSyntax AST engine.</p>
+<h2>High-Signal Bugs Caught Automatically on PR Diffs</h2>
+<ul>
+  <li><strong>SwiftUI state &amp; performance:</strong> inline <code>@ObservedObject</code> initialization, unstable <code>ForEach</code> IDs (calibrated <code>error</code> for dynamic/stateful rows, <code>warn</code> for static read-only slices), state mutations in <code>View.body</code>, eager stacks in <code>ScrollView</code>, <code>AnyView</code> type erasure, and render-path formatter allocations.</li>
+  <li><strong>Swift 6 concurrency &amp; memory:</strong> blocking cooperative threads (<code>DispatchSemaphore.wait</code>, <code>Thread.sleep</code>, <code>DispatchQueue.main.sync</code> in <code>async</code>), unguarded <code>@unchecked Sendable</code> mutable state, actor reentrancy stale checks, unmanaged observers/timers (with process-lifetime <code>AppDelegate</code> exemption), and escaping strong <code>self</code> cycles.</li>
+  <li><strong>Security &amp; Accessibility:</strong> hardcoded secrets (exempting public publishable mobile SDK keys), weak Keychain accessibility, ATS arbitrary loads, broken crypto, missing <code>PrivacyInfo.xcprivacy</code> required-reason declarations, icon-only Buttons missing VoiceOver labels, and hidden interactive controls (exempting modal backdrop dismiss scrims).</li>
+</ul>
+<h2>Set Up GitHub Actions in One Command</h2>
+<pre><code># Generates .github/workflows/swift-doctor.yml with advisory PR defaults
+npx -y swift-doctor@latest ci install
+
+# Tighten to fail PRs on errors introduced in changed Swift lines
+swift-doctor ci config --blocking error --scope lines</code></pre>
+<h2>Local Pre-Commit &amp; Diff-Scoped Checks</h2>
+<pre><code># Scan only changed lines compared to origin/main
+swift-doctor --scope lines --base origin/main
+
+# Scan staged Swift files before committing
+swift-doctor --staged --blocking error</code></pre>
+<h2>Limits to Know</h2>
+<p>Diff-scoped scans (<code>--scope lines</code> and <code>--staged</code>) run file-level SwiftSyntax AST rules for sub-second feedback and skip whole-scheme build graph rules (which run on full scans). For compiler-enforced strict concurrency diagnostics, also enable Swift 6 language mode or <code>-strict-concurrency=complete</code> in your Xcode/SwiftPM build settings.</p>
+<p><a href="../ci.html">Full GitHub Actions reference →</a> · <a href="../rules/index.html">All 54 rules →</a></p>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="../compare.html">Compare</a> · <a href="../faq.html">FAQ</a> · <a href="../llms.txt">llms.txt</a> · <a href="../llms-full.txt">llms-full.txt</a> · <a href="../schemas/report.schema.json">Report Schema</a> · <a href="../schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

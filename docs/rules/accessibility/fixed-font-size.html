@@ -4,11 +4,65 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>accessibility/fixed-font-size — swift-doctor</title>
-  <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta name="description" content="accessibility/fixed-font-size: Fixed font size breaks Dynamic Type scaling. Use semantic text styles (`.body`, `.headline`), `Font.custom(..., size:, relativeTo:)`, or `@ScaledMetric` instead of fixed point sizes.">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/rules/accessibility/fixed-font-size.html">
   <meta property="og:title" content="accessibility/fixed-font-size — swift-doctor">
-  <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:description" content="accessibility/fixed-font-size: Fixed font size breaks Dynamic Type scaling. Use semantic text styles (`.body`, `.headline`), `Font.custom(..., size:, relativeTo:)`, or `@ScaledMetric` instead of fixed point sizes.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/rules/accessibility/fixed-font-size.html">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="accessibility/fixed-font-size — swift-doctor">
+  <meta name="twitter:description" content="accessibility/fixed-font-size: Fixed font size breaks Dynamic Type scaling. Use semantic text styles (`.body`, `.headline`), `Font.custom(..., size:, relativeTo:)`, or `@ScaledMetric` instead of fixed point sizes.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
   <link rel="stylesheet" href="../../styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "accessibility/fixed-font-size — Fixed font size breaks Dynamic Type scaling",
+  "description": "Hardcoding `Font.system(size:)` or `Font.custom(..., fixedSize:)` prevents text from scaling when users enable Larger Text (up to 200% Dynamic Type). Use semantic text styles (`.body`, `.headline`), `Font.custom(..., size:, relativeTo:)`, or `@ScaledMetric` instead of fixed point sizes.",
+  "url": "https://arjunrawal1.github.io/swift-doctor/rules/accessibility/fixed-font-size.html",
+  "datePublished": "2026-11-25",
+  "dateModified": "2026-11-25",
+  "author": {
+    "@type": "Person",
+    "name": "Arjun Rawal",
+    "url": "https://github.com/arjunrawal1"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "swift-doctor",
+    "url": "https://arjunrawal1.github.io/swift-doctor/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "swift-doctor",
+      "item": "https://arjunrawal1.github.io/swift-doctor/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Rules",
+      "item": "https://arjunrawal1.github.io/swift-doctor/rules/index.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "accessibility/fixed-font-size",
+      "item": "https://arjunrawal1.github.io/swift-doctor/rules/accessibility/fixed-font-size.html"
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <header class="site-header">
@@ -20,7 +74,9 @@
           <a href="../../rules/index.html" class="active">Rules (54)</a>
           <a href="../../cli.html">CLI</a>
           <a href="../../configuration.html">Config</a>
-          <a href="../../ci.html">CI Action</a>
+          <a href="../../ci.html">CI</a>
+          <a href="../../compare.html">Compare</a>
+          <a href="../../faq.html">FAQ</a>
           <a href="../../corpus.html">Corpus</a>
           <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
       </nav>
@@ -30,7 +86,7 @@
     <p class="breadcrumb"><a href="../index.html">Rules</a> / Accessibility / <code>fixed-font-size</code></p>
 <h1><code>accessibility/fixed-font-size</code></h1>
 <p class="lead">Fixed font size breaks Dynamic Type scaling</p>
-<table>
+<div class="table-wrap"><table>
   <tbody>
     <tr><th>Pillar</th><td>Accessibility</td></tr>
     <tr><th>Default Severity</th><td><span class="sev sev-warn">warn</span></td></tr>
@@ -42,7 +98,7 @@
     <tr><th>Fix Kinds</th><td><code>use-dynamic-type-font</code></td></tr>
     <tr><th>Since</th><td>0.1.0</td></tr>
   </tbody>
-</table>
+</table></div>
 <h2>Why It Matters</h2>
 <p>Hardcoding `Font.system(size:)` or `Font.custom(..., fixedSize:)` prevents text from scaling when users enable Larger Text (up to 200% Dynamic Type).</p>
 <h2>How To Fix</h2>
@@ -55,8 +111,8 @@ swift-doctor rules set accessibility/fixed-font-size error</code></pre>
   </main>
   <footer class="site-footer">
     <div class="container">
-      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="../../llms.txt">llms.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="../../compare.html">Compare</a> · <a href="../../faq.html">FAQ</a> · <a href="../../llms.txt">llms.txt</a> · <a href="../../llms-full.txt">llms-full.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
     </div>
   </footer>
 </body>

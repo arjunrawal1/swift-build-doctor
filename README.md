@@ -12,9 +12,9 @@
 
 **Your agent writes bad Swift. This catches it.**
 
-Offline, zero-build codebase health CLI for Swift, SwiftUI, and Xcode. Scans XcodeGen specs, `.xcodeproj` projects, and standalone `Package.swift` packages in under a second to produce a **0–100 health score** and ranked, actionable fixes across **six pillars (`54` rules)** — with zero builds required, zero telemetry, and native macOS & Linux binaries.
+Offline, zero-build codebase health CLI for Swift, SwiftUI, and Xcode. Scans XcodeGen specs, `.xcodeproj` projects, and standalone `Package.swift` packages in under a second to produce a **0–100 health score** and ranked, actionable fixes across **six pillars (`54` rules)** — free (**$0 USD, MIT license**), with zero builds required, zero telemetry, and native macOS & Linux binaries.
 
-[Documentation →](https://arjunrawal1.github.io/swift-doctor/) · [Browse all 54 rules →](https://arjunrawal1.github.io/swift-doctor/rules/index.html) · [Open-source corpus →](https://arjunrawal1.github.io/swift-doctor/corpus.html) · [`llms.txt`](https://arjunrawal1.github.io/swift-doctor/llms.txt)
+[Documentation →](https://arjunrawal1.github.io/swift-doctor/) · [Browse all 54 rules →](https://arjunrawal1.github.io/swift-doctor/rules/index.html) · [Compare vs SwiftLint & Periphery →](https://arjunrawal1.github.io/swift-doctor/compare.html) · [Guides →](https://arjunrawal1.github.io/swift-doctor/guides/slow-xcode-builds.html) · [FAQ →](https://arjunrawal1.github.io/swift-doctor/faq.html) · [Corpus →](https://arjunrawal1.github.io/swift-doctor/corpus.html) · [`llms.txt`](https://arjunrawal1.github.io/swift-doctor/llms.txt) · [`llms-full.txt`](https://arjunrawal1.github.io/swift-doctor/llms-full.txt)
 
 ---
 

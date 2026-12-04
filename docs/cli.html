@@ -4,11 +4,59 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CLI Reference — swift-doctor</title>
-  <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta name="description" content="Complete command, flag, and exit-code reference for the swift-doctor CLI across scan, measure, why, rules, install, ci, and model subcommands.">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/cli.html">
   <meta property="og:title" content="CLI Reference — swift-doctor">
-  <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:description" content="Complete command, flag, and exit-code reference for the swift-doctor CLI across scan, measure, why, rules, install, ci, and model subcommands.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/cli.html">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CLI Reference — swift-doctor">
+  <meta name="twitter:description" content="Complete command, flag, and exit-code reference for the swift-doctor CLI across scan, measure, why, rules, install, ci, and model subcommands.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
   <link rel="stylesheet" href="styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "swift-doctor CLI Reference",
+  "description": "Commands, scan flags, and exit codes for swift-doctor.",
+  "url": "https://arjunrawal1.github.io/swift-doctor/cli.html",
+  "datePublished": "2026-11-25",
+  "dateModified": "2026-12-04",
+  "author": {
+    "@type": "Person",
+    "name": "Arjun Rawal",
+    "url": "https://github.com/arjunrawal1"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "swift-doctor",
+    "url": "https://arjunrawal1.github.io/swift-doctor/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "swift-doctor",
+      "item": "https://arjunrawal1.github.io/swift-doctor/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "CLI Reference",
+      "item": "https://arjunrawal1.github.io/swift-doctor/cli.html"
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <header class="site-header">
@@ -20,7 +68,9 @@
           <a href="rules/index.html">Rules (54)</a>
           <a href="cli.html" class="active">CLI</a>
           <a href="configuration.html">Config</a>
-          <a href="ci.html">CI Action</a>
+          <a href="ci.html">CI</a>
+          <a href="compare.html">Compare</a>
+          <a href="faq.html">FAQ</a>
           <a href="corpus.html">Corpus</a>
           <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
       </nav>
@@ -28,6 +78,7 @@
   </header>
   <main class="container content">
     <h1>CLI Reference</h1>
+<p class="lead">Complete command, flag, and exit-code reference for the <code>swift-doctor</code> CLI (v0.2.0).</p>
 <h2>Primary Commands</h2>
 <div class="table-wrap"><table>
   <thead><tr><th>Command</th><th>Description</th></tr></thead>
@@ -36,15 +87,15 @@
     <tr><td><code>swift-doctor measure [path] --scheme &lt;name&gt;</code></td><td>Run clean + incremental <code>xcodebuild</code> builds on macOS (or <code>--print</code> on any OS).</td></tr>
     <tr><td><code>swift-doctor why &lt;1 | file:line | id&gt;</code></td><td>Inspect full evidence, source code frame, scoring math, and step-by-step fix.</td></tr>
     <tr><td><code>swift-doctor rules list|explain|set|enable|disable|category|ignore-tag|unignore-tag</code></td><td>Browse, explain, or configure rules in <code>doctor.config.json</code>.</td></tr>
-    <tr><td><code>swift-doctor install</code> (alias <code>setup</code>)</td><td>Install coding-agent skills (Cursor, Claude Code, Codex), optional <code>--agent-hooks</code>, <code>--staged-hook</code>, and <code>--ci</code>.</td></tr>
+    <tr><td><code>swift-doctor install</code> (alias <code>setup</code>)</td><td>Install coding-agent skills (Cursor, Claude Code, Codex/OpenCode), optional <code>--agent-hooks</code>, <code>--staged-hook</code>, and <code>--ci</code>.</td></tr>
     <tr><td><code>swift-doctor ci install|config|upgrade</code></td><td>Generate, configure, or upgrade <code>.github/workflows/swift-doctor.yml</code>.</td></tr>
-    <tr><td><code>swift-doctor model [path]</code></td><td>Inspect resolved modules, packages, and compiled Swift files.</td></tr>
+    <tr><td><code>swift-doctor model [path] [--json]</code></td><td>Inspect resolved modules, packages, and compiled Swift files.</td></tr>
     <tr><td><code>swift-doctor version</code></td><td>Print version, OS, and CPU architecture.</td></tr>
   </tbody>
 </table></div>
 <h2>Common Scan Flags</h2>
 <ul>
-  <li><code>--scheme &lt;name&gt;</code> (repeatable, comma-separated) · <code>--configuration &lt;Debug|Release&gt;</code> · <code>--project &lt;path&gt;</code></li>
+  <li><code>--scheme &lt;name&gt;</code> (repeatable, comma-separated) · <code>-y</code> / <code>--yes</code> (scan all schemes non-interactively) · <code>--configuration &lt;Debug|Release&gt;</code> · <code>--project &lt;path&gt;</code></li>
   <li><code>--build-log &lt;file&gt;</code> (alias <code>--log</code>) · <code>--incremental-log &lt;file&gt;</code> · <code>--cold-seconds &lt;n&gt;</code> · <code>--incremental-seconds &lt;n&gt;</code></li>
   <li><code>--scope full|files|lines</code> · <code>--staged</code> · <code>--base &lt;ref&gt;</code> · <code>--include-untracked</code></li>
   <li><code>--json</code> · <code>--json-out &lt;path&gt;</code> · <code>--json-compact</code> · <code>--score</code> · <code>--verbose</code></li>
@@ -52,11 +103,21 @@
   <li><code>--no-respect-inline-disables</code> · <code>--no-cache</code> · <code>--no-parallel</code> · <code>--max-duration &lt;s&gt;</code> · <code>--no-color</code></li>
   <li><code>--checkouts &lt;dir&gt;</code> · <code>--fetch</code> (opt-in checkout download) · <code>--online</code> (opt-in GitHub Release XCFramework lookup)</li>
 </ul>
+<h2>Exit Codes</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>0</code></td><td>Clean run (or only non-blocking findings under <code>--blocking</code>).</td></tr>
+    <tr><td><code>1</code></td><td>Blocking findings reached <code>ciFailure</code>, invalid input/config, or runtime error.</td></tr>
+    <tr><td><code>2</code></td><td><code>xcodebuild</code> failure during <code>swift-doctor measure</code> or project loading failure in <code>swift-doctor model</code>.</td></tr>
+    <tr><td><code>&lt;code&gt;</code></td><td>Warnings remain without blocking errors when <code>--warning-exit-code &lt;code&gt;</code> is set.</td></tr>
+  </tbody>
+</table></div>
   </main>
   <footer class="site-footer">
     <div class="container">
-      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="llms.txt">llms.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="compare.html">Compare</a> · <a href="faq.html">FAQ</a> · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
     </div>
   </footer>
 </body>

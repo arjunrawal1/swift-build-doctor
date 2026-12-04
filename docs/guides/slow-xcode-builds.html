@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to Find and Fix Slow Xcode and Swift Builds Without Compiling — swift-doctor</title>
+  <meta name="description" content="Diagnose slow Xcode and Swift cold and incremental builds offline using swift-doctor's 11 Build rules and optional xcodebuild log calibration.">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/guides/slow-xcode-builds.html">
+  <meta property="og:title" content="How to Find and Fix Slow Xcode and Swift Builds Without Compiling — swift-doctor">
+  <meta property="og:description" content="Diagnose slow Xcode and Swift cold and incremental builds offline using swift-doctor's 11 Build rules and optional xcodebuild log calibration.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/guides/slow-xcode-builds.html">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to Find and Fix Slow Xcode and Swift Builds Without Compiling — swift-doctor">
+  <meta name="twitter:description" content="Diagnose slow Xcode and Swift cold and incremental builds offline using swift-doctor's 11 Build rules and optional xcodebuild log calibration.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "How to Find and Fix Slow Xcode and Swift Builds Without Compiling",
+  "description": "Step-by-step guide to diagnosing third-party source builds, always-run scripts, Debug settings, macro overhead, and slow type checks in Swift and Xcode.",
+  "url": "https://arjunrawal1.github.io/swift-doctor/guides/slow-xcode-builds.html",
+  "datePublished": "2026-12-04",
+  "dateModified": "2026-12-04",
+  "author": {
+    "@type": "Person",
+    "name": "Arjun Rawal",
+    "url": "https://github.com/arjunrawal1"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "swift-doctor",
+    "url": "https://arjunrawal1.github.io/swift-doctor/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "swift-doctor",
+      "item": "https://arjunrawal1.github.io/swift-doctor/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Slow Xcode Builds Guide",
+      "item": "https://arjunrawal1.github.io/swift-doctor/guides/slow-xcode-builds.html"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="../index.html">Overview</a>
+          <a href="../quick-start.html" class="active">Quick Start</a>
+          <a href="../rules/index.html">Rules (54)</a>
+          <a href="../cli.html">CLI</a>
+          <a href="../configuration.html">Config</a>
+          <a href="../ci.html">CI</a>
+          <a href="../compare.html">Compare</a>
+          <a href="../faq.html">FAQ</a>
+          <a href="../corpus.html">Corpus</a>
+          <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <p class="breadcrumb"><a href="../index.html">Overview</a> / Guides / Slow Xcode &amp; Swift Builds</p>
+<h1>How to Find and Fix Slow Xcode and Swift Builds Without Compiling</h1>
+<p class="lead">Run <code>npx -y swift-doctor@latest</code> from your Xcode or SwiftPM repository root to surface the highest-impact build-time bottlenecks across 11 dedicated Build rules in under a second — with zero compilation required. <code>swift-doctor</code> is free ($0 USD, MIT) and runs offline on macOS and Linux.</p>
+<h2>What Slows Down Most Xcode &amp; Swift Builds</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Bottleneck</th><th>Rule ID</th><th>Typical Fix</th></tr></thead>
+  <tbody>
+    <tr><td>Heavy third-party packages compiled from source</td><td><a href="../rules/build/third-party-source.html"><code>build/third-party-source</code></a></td><td>Switch to official prebuilt XCFramework package URLs</td></tr>
+    <tr><td>Run Script phases executing on every incremental build</td><td><a href="../rules/build/always-run-script.html"><code>build/always-run-script</code></a></td><td>Declare input/output paths or <code>.xcfilelist</code>s with dependency analysis enabled</td></tr>
+    <tr><td>Slow Debug build settings (<code>ONLY_ACTIVE_ARCH = NO</code>, whole-module, dSYM)</td><td><a href="../rules/build/debug-settings.html"><code>build/debug-settings</code></a></td><td>Keep Debug builds incremental, active-arch-only, and <code>-Onone</code></td></tr>
+    <tr><td>Same Swift files compiled by multiple targets</td><td><a href="../rules/build/duplicate-compilation.html"><code>build/duplicate-compilation</code></a></td><td>Extract shared sources into a single shared module/framework</td></tr>
+    <tr><td><code>swift-syntax</code> compiled from source for Swift macros</td><td><a href="../rules/build/macro-toolchain.html"><code>build/macro-toolchain</code></a></td><td>Adopt prebuilt <code>swift-syntax</code> binaries on Swift 6.1+</td></tr>
+    <tr><td>Deep serial dependency chains &amp; high rebuild fanout</td><td><a href="../rules/build/dependency-chain.html"><code>build/dependency-chain</code></a>, <a href="../rules/build/rebuild-fanout.html"><code>build/rebuild-fanout</code></a></td><td>Split stable protocols/models into thin Interface modules</td></tr>
+    <tr><td>Slow Swift type-checking functions &amp; serial pre-compile overhead</td><td><a href="../rules/build/slow-type-check.html"><code>build/slow-type-check</code></a>, <a href="../rules/build/fixed-overhead.html"><code>build/fixed-overhead</code></a></td><td>Break complex expressions into typed locals and cache <code>SourcePackages</code></td></tr>
+  </tbody>
+</table></div>
+<h2>Step-by-Step Workflow</h2>
+<pre><code># 1. Instant static scan (no build required, works on macOS and Linux)
+npx -y swift-doctor@latest ./MyApp --scheme App --category Build
+
+# 2. Inspect the top bottleneck with full evidence and fix steps
+swift-doctor why 1 ./MyApp --scheme App
+
+# 3. Optional: calibrate savings in measured seconds using any CI xcodebuild log
+swift-doctor ./MyApp --scheme App --build-log ci-build.log
+
+# 4. On macOS, print or capture clean + incremental timing logs automatically
+swift-doctor measure ./MyApp --scheme App --print</code></pre>
+<h2>Limits to Know</h2>
+<p>Static analysis estimates build impact from your target graph, Swift line counts, build settings, and git churn without compiling. To pinpoint exact millisecond-level type-checking expressions or measure exact wall-clock cold/incremental times, pass an <code>xcodebuild</code> text log with <code>--build-log</code> (enabled with <code>-showBuildTimingSummary</code> and <code>-warn-long-function-bodies=300</code>) or run <code>swift-doctor measure</code> on macOS.</p>
+<p><a href="../rules/index.html">Browse all 11 Build rules →</a> · <a href="../compare.html">Compare tools →</a></p>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="../compare.html">Compare</a> · <a href="../faq.html">FAQ</a> · <a href="../llms.txt">llms.txt</a> · <a href="../llms-full.txt">llms-full.txt</a> · <a href="../schemas/report.schema.json">Report Schema</a> · <a href="../schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

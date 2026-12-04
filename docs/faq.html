@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FAQ — swift-doctor</title>
+  <meta name="description" content="Answers to common questions about swift-doctor: pricing ($0 MIT), offline privacy, Xcode build-time analysis, SwiftLint/Periphery comparison, coding agents, and GitHub Actions CI.">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/faq.html">
+  <meta property="og:title" content="FAQ — swift-doctor">
+  <meta property="og:description" content="Answers to common questions about swift-doctor: pricing ($0 MIT), offline privacy, Xcode build-time analysis, SwiftLint/Periphery comparison, coding agents, and GitHub Actions CI.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/faq.html">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="FAQ — swift-doctor">
+  <meta name="twitter:description" content="Answers to common questions about swift-doctor: pricing ($0 MIT), offline privacy, Xcode build-time analysis, SwiftLint/Periphery comparison, coding agents, and GitHub Actions CI.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "How much does swift-doctor cost and what license does it use?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "swift-doctor is completely free ($0 USD) and open source under the MIT License. There are no paid tiers, usage caps, API keys, or accounts required for local or CI usage."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does swift-doctor compile my Xcode project or upload source code?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. swift-doctor runs 100% locally and offline by default without invoking xcodebuild or swift build, and it sends zero telemetry or source code over the network. Network calls only occur if you explicitly pass --fetch (to download SwiftPM checkouts pinned in Package.resolved) or --online (to check GitHub Releases for prebuilt XCFrameworks)."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How is swift-doctor different from SwiftLint, Periphery, and SwiftFormat?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "SwiftFormat handles code formatting, SwiftLint enforces configurable style and syntax rules, and Periphery performs compiler-indexed dead-code detection. swift-doctor complements them by focusing on zero-build Xcode build-time diagnostics, SwiftUI performance, Swift 6 concurrency safety, security, and accessibility across 54 high-signal rules with a unified 0-100 health score and built-in coding-agent workflows."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How does swift-doctor detect slow Xcode and Swift build bottlenecks without compiling?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "swift-doctor parses your XcodeGen project.yml, .xcodeproj/project.pbxproj, Package.swift manifests, Package.resolved, and git churn history statically to identify third-party packages compiled from source when official prebuilt XCFrameworks exist, Run Script phases missing input/output paths, slow Debug settings like ONLY_ACTIVE_ARCH = NO or whole-module compilation, duplicate compilation across targets, and high rebuild-fanout modules. For measured seconds and slow type-checking expressions, pass any xcodebuild log with --build-log."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does swift-doctor support both standalone Package.swift repos and multi-scheme Xcode apps?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Running swift-doctor from a repository root automatically detects project.yml (XcodeGen), .xcodeproj, or standalone Package.swift manifests. For multi-scheme Xcode projects, pass --scheme App (or comma-separated --scheme App,Widget) or pass -y / --yes to scan all schemes with deduplicated aggregate counts."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I use swift-doctor with AI coding agents like Cursor, Claude Code, and Codex?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Run npx -y swift-doctor@latest install --yes (or npx skills add arjunrawal1/swift-doctor) to install a self-contained coding-agent skill into .cursor/skills/, .claude/skills/, and .agents/skills/ with zero runtime network dependencies. Add --agent-hooks to wire automatic post-edit verification in .cursor/hooks.json and .claude/settings.json, or run swift-doctor --json --blocking none for deterministic structured diagnostics."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can swift-doctor run in GitHub Actions on Linux without macOS runners?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. swift-doctor ships statically linked Linux x86_64 and aarch64 binaries alongside the universal macOS binary. Running swift-doctor ci install creates a GitHub Actions workflow on ubuntu-latest that scans pull request diffs in under a second, posts a sticky PR score summary, adds inline review comments on changed Swift lines, and sets a commit status check without spending macOS CI minutes."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How is the 0-100 health score calculated?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Each of the six pillars (Build 20%, Performance 20%, Correctness 20%, Architecture 15%, Security 15%, Accessibility 10%) is scored from 0 to 100 based on scored findings and confidence weights, then combined into a weighted mean. Headless SwiftPM libraries without SwiftUI or UIKit targets automatically mark Accessibility as n/a and re-normalize weights across the remaining five pillars."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I suppress an intentional finding or tune rule severities?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Create a doctor.config.json (or doctor.config.jsonc) file or run swift-doctor rules set <rule-id> <off|warn|error> to configure severities, ignored paths, or expiring finding acceptances. For individual file-level Swift findings, add // swift-doctor-disable-next-line <rule-id> -- <reason> directly in source; inline-suppressed findings leave CI gates while remaining transparent in acceptedPoints."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What platforms and Swift versions are supported?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Prebuilt binaries ship via npm (npx -y swift-doctor@latest) and Homebrew (brew install arjunrawal1/tap/swift-doctor) for macOS universal (Apple Silicon arm64 and Intel x86_64) and static Linux (x86_64 and arm64). Building from source requires Swift 6.0+."
+      }
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "swift-doctor",
+      "item": "https://arjunrawal1.github.io/swift-doctor/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "FAQ",
+      "item": "https://arjunrawal1.github.io/swift-doctor/faq.html"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="index.html">Overview</a>
+          <a href="quick-start.html">Quick Start</a>
+          <a href="rules/index.html">Rules (54)</a>
+          <a href="cli.html">CLI</a>
+          <a href="configuration.html">Config</a>
+          <a href="ci.html">CI</a>
+          <a href="compare.html">Compare</a>
+          <a href="faq.html" class="active">FAQ</a>
+          <a href="corpus.html">Corpus</a>
+          <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <h1>Frequently Asked Questions</h1>
+<p class="lead">Straight answers about how <code>swift-doctor</code> works, pricing and privacy, Xcode/SwiftPM support, coding agents, and CI integration.</p>
+<h2>How much does swift-doctor cost and what license does it use?</h2>
+<p>swift-doctor is completely free ($0 USD) and open source under the MIT License. There are no paid tiers, usage caps, API keys, or accounts required for local or CI usage.</p>
+<h2>Does swift-doctor compile my Xcode project or upload source code?</h2>
+<p>No. swift-doctor runs 100% locally and offline by default without invoking xcodebuild or swift build, and it sends zero telemetry or source code over the network. Network calls only occur if you explicitly pass --fetch (to download SwiftPM checkouts pinned in Package.resolved) or --online (to check GitHub Releases for prebuilt XCFrameworks).</p>
+<h2>How is swift-doctor different from SwiftLint, Periphery, and SwiftFormat?</h2>
+<p>SwiftFormat handles code formatting, SwiftLint enforces configurable style and syntax rules, and Periphery performs compiler-indexed dead-code detection. swift-doctor complements them by focusing on zero-build Xcode build-time diagnostics, SwiftUI performance, Swift 6 concurrency safety, security, and accessibility across 54 high-signal rules with a unified 0-100 health score and built-in coding-agent workflows.</p>
+<h2>How does swift-doctor detect slow Xcode and Swift build bottlenecks without compiling?</h2>
+<p>swift-doctor parses your XcodeGen project.yml, .xcodeproj/project.pbxproj, Package.swift manifests, Package.resolved, and git churn history statically to identify third-party packages compiled from source when official prebuilt XCFrameworks exist, Run Script phases missing input/output paths, slow Debug settings like ONLY_ACTIVE_ARCH = NO or whole-module compilation, duplicate compilation across targets, and high rebuild-fanout modules. For measured seconds and slow type-checking expressions, pass any xcodebuild log with --build-log.</p>
+<h2>Does swift-doctor support both standalone Package.swift repos and multi-scheme Xcode apps?</h2>
+<p>Yes. Running swift-doctor from a repository root automatically detects project.yml (XcodeGen), .xcodeproj, or standalone Package.swift manifests. For multi-scheme Xcode projects, pass --scheme App (or comma-separated --scheme App,Widget) or pass -y / --yes to scan all schemes with deduplicated aggregate counts.</p>
+<h2>How do I use swift-doctor with AI coding agents like Cursor, Claude Code, and Codex?</h2>
+<p>Run npx -y swift-doctor@latest install --yes (or npx skills add arjunrawal1/swift-doctor) to install a self-contained coding-agent skill into .cursor/skills/, .claude/skills/, and .agents/skills/ with zero runtime network dependencies. Add --agent-hooks to wire automatic post-edit verification in .cursor/hooks.json and .claude/settings.json, or run swift-doctor --json --blocking none for deterministic structured diagnostics.</p>
+<h2>Can swift-doctor run in GitHub Actions on Linux without macOS runners?</h2>
+<p>Yes. swift-doctor ships statically linked Linux x86_64 and aarch64 binaries alongside the universal macOS binary. Running swift-doctor ci install creates a GitHub Actions workflow on ubuntu-latest that scans pull request diffs in under a second, posts a sticky PR score summary, adds inline review comments on changed Swift lines, and sets a commit status check without spending macOS CI minutes.</p>
+<h2>How is the 0-100 health score calculated?</h2>
+<p>Each of the six pillars (Build 20%, Performance 20%, Correctness 20%, Architecture 15%, Security 15%, Accessibility 10%) is scored from 0 to 100 based on scored findings and confidence weights, then combined into a weighted mean. Headless SwiftPM libraries without SwiftUI or UIKit targets automatically mark Accessibility as n/a and re-normalize weights across the remaining five pillars.</p>
+<h2>How do I suppress an intentional finding or tune rule severities?</h2>
+<p>Create a doctor.config.json (or doctor.config.jsonc) file or run swift-doctor rules set &lt;rule-id&gt; &lt;off|warn|error&gt; to configure severities, ignored paths, or expiring finding acceptances. For individual file-level Swift findings, add // swift-doctor-disable-next-line &lt;rule-id&gt; -- &lt;reason&gt; directly in source; inline-suppressed findings leave CI gates while remaining transparent in acceptedPoints.</p>
+<h2>What platforms and Swift versions are supported?</h2>
+<p>Prebuilt binaries ship via npm (npx -y swift-doctor@latest) and Homebrew (brew install arjunrawal1/tap/swift-doctor) for macOS universal (Apple Silicon arm64 and Intel x86_64) and static Linux (x86_64 and arm64). Building from source requires Swift 6.0+.</p>
+<p><a href="quick-start.html">Get started →</a> · <a href="compare.html">Compare with SwiftLint &amp; Periphery →</a> · <a href="rules/index.html">Browse all 54 rules →</a></p>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="compare.html">Compare</a> · <a href="faq.html">FAQ</a> · <a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a> · <a href="schemas/report.schema.json">Report Schema</a> · <a href="schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -4,11 +4,65 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>build/duplicate-compilation — swift-doctor</title>
-  <meta name="description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta name="description" content="build/duplicate-compilation: Source files compiled by multiple targets. Move shared source files into a single shared framework or local Swift package target so each file compiles once.">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/rules/build/duplicate-compilation.html">
   <meta property="og:title" content="build/duplicate-compilation — swift-doctor">
-  <meta property="og:description" content="Local, offline-by-default 6-pillar health diagnostic CLI for Swift and Xcode codebases.">
+  <meta property="og:description" content="build/duplicate-compilation: Source files compiled by multiple targets. Move shared source files into a single shared framework or local Swift package target so each file compiles once.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/rules/build/duplicate-compilation.html">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="build/duplicate-compilation — swift-doctor">
+  <meta name="twitter:description" content="build/duplicate-compilation: Source files compiled by multiple targets. Move shared source files into a single shared framework or local Swift package target so each file compiles once.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
   <link rel="stylesheet" href="../../styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "build/duplicate-compilation — Source files compiled by multiple targets",
+  "description": "Adding the same source file to multiple Xcode targets (for example an app target and an app extension) compiles and type-checks it separately for every target on every build, and risks subtle behavior divergence when target macros differ. Move shared source files into a single shared framework or local Swift package target so each file compiles once.",
+  "url": "https://arjunrawal1.github.io/swift-doctor/rules/build/duplicate-compilation.html",
+  "datePublished": "2026-11-25",
+  "dateModified": "2026-11-25",
+  "author": {
+    "@type": "Person",
+    "name": "Arjun Rawal",
+    "url": "https://github.com/arjunrawal1"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "swift-doctor",
+    "url": "https://arjunrawal1.github.io/swift-doctor/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "swift-doctor",
+      "item": "https://arjunrawal1.github.io/swift-doctor/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Rules",
+      "item": "https://arjunrawal1.github.io/swift-doctor/rules/index.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "build/duplicate-compilation",
+      "item": "https://arjunrawal1.github.io/swift-doctor/rules/build/duplicate-compilation.html"
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <header class="site-header">
@@ -20,7 +74,9 @@
           <a href="../../rules/index.html" class="active">Rules (54)</a>
           <a href="../../cli.html">CLI</a>
           <a href="../../configuration.html">Config</a>
-          <a href="../../ci.html">CI Action</a>
+          <a href="../../ci.html">CI</a>
+          <a href="../../compare.html">Compare</a>
+          <a href="../../faq.html">FAQ</a>
           <a href="../../corpus.html">Corpus</a>
           <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
       </nav>
@@ -30,7 +86,7 @@
     <p class="breadcrumb"><a href="../index.html">Rules</a> / Build / <code>duplicate-compilation</code></p>
 <h1><code>build/duplicate-compilation</code></h1>
 <p class="lead">Source files compiled by multiple targets</p>
-<table>
+<div class="table-wrap"><table>
   <tbody>
     <tr><th>Pillar</th><td>Build</td></tr>
     <tr><th>Default Severity</th><td><span class="sev sev-warn">warn</span></td></tr>
@@ -42,7 +98,7 @@
     <tr><th>Fix Kinds</th><td><code>move-files-to-package</code></td></tr>
     <tr><th>Since</th><td>0.1.0</td></tr>
   </tbody>
-</table>
+</table></div>
 <h2>Why It Matters</h2>
 <p>Adding the same source file to multiple Xcode targets (for example an app target and an app extension) compiles and type-checks it separately for every target on every build, and risks subtle behavior divergence when target macros differ.</p>
 <h2>How To Fix</h2>
@@ -55,8 +111,8 @@ swift-doctor rules set build/duplicate-compilation error</code></pre>
   </main>
   <footer class="site-footer">
     <div class="container">
-      <span>swift-doctor · MIT License · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
-      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="../../llms.txt">llms.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="../../compare.html">Compare</a> · <a href="../../faq.html">FAQ</a> · <a href="../../llms.txt">llms.txt</a> · <a href="../../llms-full.txt">llms-full.txt</a> · <a href="../../schemas/report.schema.json">Report Schema</a> · <a href="../../schemas/doctor.config.schema.json">Config Schema</a></span>
     </div>
   </footer>
 </body>

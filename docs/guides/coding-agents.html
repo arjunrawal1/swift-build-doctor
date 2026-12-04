@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to Run Automated Swift Code Health Checks in Cursor, Claude Code, and Codex — swift-doctor</title>
+  <meta name="description" content="Set up swift-doctor skills, post-edit hooks, and deterministic JSON scan-fix-verify workflows for Cursor, Claude Code, Codex, and OpenCode.">
+  <link rel="canonical" href="https://arjunrawal1.github.io/swift-doctor/guides/coding-agents.html">
+  <meta property="og:title" content="How to Run Automated Swift Code Health Checks in Cursor, Claude Code, and Codex — swift-doctor">
+  <meta property="og:description" content="Set up swift-doctor skills, post-edit hooks, and deterministic JSON scan-fix-verify workflows for Cursor, Claude Code, Codex, and OpenCode.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arjunrawal1.github.io/swift-doctor/guides/coding-agents.html">
+  <meta property="og:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to Run Automated Swift Code Health Checks in Cursor, Claude Code, and Codex — swift-doctor">
+  <meta name="twitter:description" content="Set up swift-doctor skills, post-edit hooks, and deterministic JSON scan-fix-verify workflows for Cursor, Claude Code, Codex, and OpenCode.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/arjunrawal1/swift-doctor/main/assets/swift-doctor-demo.png">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "How to Run Automated Swift Code Health Checks in Cursor, Claude Code, and Codex",
+  "description": "Install offline swift-doctor skills and deterministic JSON workflows for AI coding agents.",
+  "url": "https://arjunrawal1.github.io/swift-doctor/guides/coding-agents.html",
+  "datePublished": "2026-12-04",
+  "dateModified": "2026-12-04",
+  "author": {
+    "@type": "Person",
+    "name": "Arjun Rawal",
+    "url": "https://github.com/arjunrawal1"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "swift-doctor",
+    "url": "https://arjunrawal1.github.io/swift-doctor/"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "swift-doctor",
+      "item": "https://arjunrawal1.github.io/swift-doctor/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Coding Agents Guide",
+      "item": "https://arjunrawal1.github.io/swift-doctor/guides/coding-agents.html"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../index.html">swift-doctor</a>
+      <nav class="nav">
+        <a href="../index.html">Overview</a>
+          <a href="../quick-start.html" class="active">Quick Start</a>
+          <a href="../rules/index.html">Rules (54)</a>
+          <a href="../cli.html">CLI</a>
+          <a href="../configuration.html">Config</a>
+          <a href="../ci.html">CI</a>
+          <a href="../compare.html">Compare</a>
+          <a href="../faq.html">FAQ</a>
+          <a href="../corpus.html">Corpus</a>
+          <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container content">
+    <p class="breadcrumb"><a href="../index.html">Overview</a> / Guides / AI Coding Agents</p>
+<h1>How to Run Automated Swift Code Health Checks in Cursor, Claude Code, and Codex</h1>
+<p class="lead">Install the self-contained <code>swift-doctor</code> skill with <code>npx -y swift-doctor@latest install --yes</code> so Cursor, Claude Code, Codex, and OpenCode can scan your Swift or Xcode repo offline, inspect findings with highlighted code frames, apply targeted fixes, and verify the 0–100 score improves — with zero telemetry and $0 cost (MIT).</p>
+<h2>1. Install the Coding-Agent Skill &amp; Hooks</h2>
+<pre><code># Writes .cursor/skills/, .claude/skills/, and .agents/skills/ SKILL.md offline
+npx -y swift-doctor@latest install --yes
+
+# Also wire automatic post-edit checks in .cursor/hooks.json and .claude/settings.json
+npx -y swift-doctor@latest install --yes --agent-hooks --staged-hook --ci
+
+# Or install via Skills CLI
+npx skills add arjunrawal1/swift-doctor</code></pre>
+<h2>2. Copy-Paste Agent Prompt</h2>
+<p>Paste this prompt directly into Cursor, Claude Code, or Codex in any Swift or Xcode repository:</p>
+<pre><code>Run `npx -y swift-doctor@latest --yes --json --blocking none` on this repository.
+Read `summary.score`, `schemes[0].score.projected.after`, and the highest-severity diagnostics.
+For each top scored error, inspect it with `swift-doctor why &lt;file:line&gt;`, apply a minimal targeted fix,
+and re-run `swift-doctor --yes --score` plus `swift test` to verify the score improves and tests pass.</code></pre>
+<h2>3. Structured JSON Contract for Agents</h2>
+<ul>
+  <li><code>schemaVersion</code> (<code>1</code>) and <code>ok</code> (<code>true</code> / <code>false</code>) confirm clean parsing.</li>
+  <li><code>summary.score</code> (0–100), <code>summary.scoreLabel</code> (<code>Good</code> / <code>Fair</code> / <code>Poor</code>), <code>summary.errorCount</code>, and <code>summary.warningCount</code> give deduplicated headline totals across schemes.</li>
+  <li><code>schemes[0].score.projected.after</code> lists the top rules whose resolution delivers the largest score jump.</li>
+  <li>Each entry in <code>diagnostics[]</code> includes <code>rule</code>, <code>severity</code>, <code>filePath</code>, <code>line</code>, <code>message</code>, <code>docs</code>, and <code>fix.{kind,summary,steps}</code>.</li>
+</ul>
+<p>Machine-readable docs for agents: <a href="../llms.txt"><code>llms.txt</code></a> · <a href="../llms-full.txt"><code>llms-full.txt</code></a> · <a href="../schemas/report.schema.json">Report JSON Schema</a>.</p>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <span>swift-doctor · Free ($0 USD, MIT License) · Local, offline-by-default Swift &amp; Xcode diagnostics</span>
+      <span> · <a href="https://github.com/arjunrawal1/swift-doctor" rel="noopener">GitHub</a> · <a href="../compare.html">Compare</a> · <a href="../faq.html">FAQ</a> · <a href="../llms.txt">llms.txt</a> · <a href="../llms-full.txt">llms-full.txt</a> · <a href="../schemas/report.schema.json">Report Schema</a> · <a href="../schemas/doctor.config.schema.json">Config Schema</a></span>
+    </div>
+  </footer>
+</body>
+</html>
